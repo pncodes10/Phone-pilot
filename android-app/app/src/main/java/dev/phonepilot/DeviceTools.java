@@ -119,8 +119,10 @@ public final class DeviceTools {
                           "clear", "boolean", "Withdraw the current request")));
             t.put(tool("status",
                     "Set the task line shown on the phone above the current action, e.g. \"Login test 3/8\". "
-                    + "Empty text clears it.",
-                    props("text", "string", "Short task description"), "text"));
+                    + "Empty text clears it. steps (optional): short titles of the steps you plan to run; the "
+                    + "phone shows them under Up next in its expandable status strip.",
+                    props("text", "string", "Short task description",
+                          "steps", "array", "Titles of the planned steps, e.g. [\"Open the app\", \"Log in\"]; [] clears"), "text"));
             t.put(tool("install_apk",
                     "Install an app from a link (url) or from a file sent with POST /upload (file). A .zip is "
                     + "opened and the APK inside installed (base + split APKs together); errors if there is no APK. "
@@ -171,6 +173,7 @@ public final class DeviceTools {
             JSONObject o = new JSONObject();
             o.put("type", triples[i + 1]);
             o.put("description", triples[i + 2]);
+            if ("array".equals(triples[i + 1])) o.put("items", new JSONObject().put("type", "string"));
             p.put(triples[i], o);
         }
         return p;
@@ -217,16 +220,53 @@ public final class DeviceTools {
         }
     }
 
-    /** Run one tool. Serialised so the agent and the Wi-Fi bridge never act at the same time. */
-    public synchronized Result run(String name, JSONObject in) {
+    /** What a command gets while the user has paused Phone Pilot from the status strip. */
+    static final String PAUSED = "Paused by the user on the phone. Nothing was done. Wait about 30 s, then "
+            + "send the same command again; it runs as soon as they tap Resume. Do not ask them to resume.";
+    /** How long a command waits for Resume before it answers PAUSED (tunnels drop requests at ~100 s). */
+    static final long PAUSE_HOLD_MS = 50_000;
+
+    /**
+     * Run one tool. While the user has paused (status strip), a command waits up to holdMs for Resume
+     * and then answers PAUSED without doing anything. status and ask_user always go through.
+     */
+    public Result run(String name, JSONObject in) { return run(name, in, PAUSE_HOLD_MS); }
+
+    public Result run(String name, JSONObject in, long holdMs) {
+        boolean control = name.equals("ask_user") || name.equals("status");
+        if (!control && svc.panel.paused()) {
+            svc.panel.holding(describeAction(name, in));
+            boolean resumed = svc.panel.awaitResume(holdMs);
+            svc.panel.holding("");
+            if (!resumed) return new Result(PAUSED, null, true);
+        }
+        return runLocked(name, in);
+    }
+
+    /** Serialised so the agent and the Wi-Fi bridge never act at the same time. */
+    private synchronized Result runLocked(String name, JSONObject in) {
         actionStart = SystemClock.uptimeMillis();
-        boolean show = !name.equals("ask_user") && !name.equals("status");
+        int planStep = in.optInt("_step", 0);   // phonectl run: which script step this command belongs to
+        if (planStep > 0) svc.panel.planAt(planStep);
+        boolean show = !name.equals("ask_user") && !name.equals("status") && !name.equals("batch");
         String what = show ? describeAction(name, in) : "";
-        if (show) svc.panel.setAction("▶ " + what);
+        if (show) svc.panel.begin(what);
         Result r = wrongApp(name, in);
         if (r == null) r = runInner(name, in);
-        if (show) svc.panel.setAction((r.isError ? "✗ " : "✓ ") + what);
+        if (show) svc.panel.end(what, !r.isError);
         return r;
+    }
+
+    /** Short titles of batch steps from index from on, for the status strip's "Up next". */
+    private java.util.List<String> titles(JSONArray steps, int from) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (int i = from; steps != null && i < steps.length(); i++) {
+            JSONObject st = steps.optJSONObject(i);
+            if (st == null) continue;
+            JSONObject a = st.optJSONObject("input");
+            out.add(describeAction(st.optString("name", "?"), a == null ? new JSONObject() : a));
+        }
+        return out;
     }
 
     private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -287,9 +327,11 @@ public final class DeviceTools {
         }
     }
 
-    private static String clip(String s) {
-        s = s.replace('\n', ' ');
-        return s.length() > 24 ? s.substring(0, 23) + "…" : s;
+    private static String clip(String s) { return clip(s, 24); }
+
+    private static String clip(String s, int max) {
+        s = s.replace('\n', ' ').trim();
+        return s.length() > max ? s.substring(0, max - 1) + "…" : s;
     }
 
     private Result runInner(String name, JSONObject in) {
@@ -357,6 +399,12 @@ public final class DeviceTools {
                     return askUser(in);
                 case "status":
                     svc.panel.setTask(in.optString("text", ""));
+                    if (in.has("steps")) {
+                        java.util.List<String> plan = new java.util.ArrayList<>();
+                        JSONArray ps = in.optJSONArray("steps");
+                        for (int i = 0; ps != null && i < ps.length(); i++) plan.add(clip(ps.optString(i, ""), 40));
+                        svc.panel.setPlan(plan);
+                    }
                     return ok("Status set.");
                 case "wait_for":
                     return waitFor(in, false);
@@ -372,6 +420,7 @@ public final class DeviceTools {
                     byte[] img = null;
                     boolean failed = false;
                     for (int i = 0; steps != null && i < steps.length(); i++) {
+                        svc.panel.setBatchLeft(titles(steps, i + 1));
                         JSONObject st = steps.getJSONObject(i);
                         String n = st.getString("name");
                         if ("batch".equals(n)) continue;
@@ -384,6 +433,7 @@ public final class DeviceTools {
                         if (r.jpeg != null) img = r.jpeg;
                         if (r.isError) { failed = true; break; }
                     }
+                    svc.panel.setBatchLeft(new java.util.ArrayList<String>());
                     if (in.optBoolean("observe", in.optBoolean("screen", true))) {
                         Observed v = view(false, "auto");
                         log.insert(0, failed ? "error:\n" : "ok:\n").append("\nscreen:\n").append(v.text);

@@ -503,6 +503,25 @@ def plan_step(step, app: str | None, default_timeout: float, base_dir: str = "")
     raise ValueError(f"unknown step '{kind}'")
 
 
+PAUSED_PREFIX = "Paused by the user on the phone"
+
+
+def send_unpaused(pairing: str, tool: str, args: dict, timeout: float, max_wait: float = 3600) -> dict:
+    """send(), but while the user has paused Phone Pilot (status strip), keep re-sending until they resume."""
+    t0 = time.time()
+    told = False
+    while True:
+        try:
+            res = send(pairing, tool, args, timeout)
+        except (SystemExit, OSError, ValueError) as e:
+            return {"is_error": True, "content": [{"type": "text", "text": f"no answer from the phone: {e}"}]}
+        if not (res.get("is_error") and result_text(res).startswith(PAUSED_PREFIX)) or time.time() - t0 > max_wait:
+            return res
+        if not told:
+            print("              paused on the phone; waiting for Resume...", flush=True)
+            told = True
+
+
 def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, timeout: float) -> int:
     script = load_script(path)
     app = script.get("app")
@@ -512,6 +531,17 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
     out_dir = out_dir or os.path.dirname(os.path.abspath(path))
     title = script.get("name") or os.path.basename(path)
     print(f"Running {title}" + (f" on {app}" if app else "") + f" ({len(steps)} steps)")
+    # Show the plan on the phone (expanded status strip: Done / Now / Up next).
+    labels = []
+    for step in steps:
+        try:
+            labels.append(plan_step(step, app, default_timeout, os.path.dirname(os.path.abspath(path)))[0][:40])
+        except (ValueError, KeyError, TypeError):
+            labels.append(str(step)[:40])
+    try:
+        send(pairing, "status", {"text": str(title)[:40], "steps": labels}, timeout)
+    except (SystemExit, OSError, ValueError):
+        pass
     passed = failed = 0
     t_all = time.time()
     for n, step in enumerate(steps, 1):
@@ -526,11 +556,8 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
             continue
         ok, detail = True, ""
         for tool, args in calls:
-            args = {**args, "observe": False}
-            try:
-                res = send(pairing, tool, args, timeout)
-            except (SystemExit, OSError, ValueError) as e:
-                res = {"is_error": True, "content": [{"type": "text", "text": f"no answer from the phone: {e}"}]}
+            args = {**args, "observe": False, "_step": n}
+            res = send_unpaused(pairing, tool, args, timeout)
             text = result_text(res).strip()
             if tool == "screenshot" and not res.get("is_error"):
                 shot = save_image(res, os.path.join(out_dir, f"{base}-step{n}.jpg"))
@@ -562,6 +589,10 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
             print(f"              (could not save the failing screen: {e})")
         if not keep_going:
             break
+    try:
+        send(pairing, "status", {"text": "", "steps": []}, timeout)
+    except (SystemExit, OSError, ValueError):
+        pass
     skipped = len(steps) - passed - failed
     print(f"{'PASSED' if failed == 0 else 'FAILED'}: {passed} passed, {failed} failed"
           + (f", {skipped} skipped" if skipped else "") + f" in {time.time() - t_all:.1f} s")

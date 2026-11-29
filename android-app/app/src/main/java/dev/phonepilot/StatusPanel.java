@@ -26,19 +26,24 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
  * What the user sees while Claude controls the phone:
- *  - a small strip over the left half of the status bar with the task and the current action, and a
- *    Stop button (the right half stays free, so the notification shade can still be pulled down);
+ *  - a small strip over the left half of the status bar with the task and the current action, and
+ *    Pause and Stop buttons (the right half stays free, so the notification shade can still be pulled
+ *    down). Tapping the text expands it: the last 5 actions, the current one and what is queued
+ *    (batch steps, or the steps a script announced with status steps=[...]);
  *  - when Claude needs the user, an orange card with the message and a Done button, plus a
  *    notification that rings and vibrates and has its own Done button (it works on the lock screen
  *    and in system screens where the card is hidden).
@@ -53,9 +58,28 @@ final class StatusPanel {
     private final PilotService svc;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private View bar, card;
-    private TextView taskView, actionView, cardText;
-    private WindowManager.LayoutParams barLp, cardLp;
+    private View bar, card, panel;
+    private TextView taskView, actionView, cardText, pauseBtn;
+    private LinearLayout panelBody;
+    private WindowManager.LayoutParams barLp, cardLp, panelLp;
+    private boolean expanded;        // main thread only
+
+    // Aurora palette (matches the app).
+    static final int ACCENT = Color.rgb(167, 139, 250), BG = Color.argb(246, 18, 15, 30),
+            CHIP = Color.rgb(52, 46, 74), MUTED = Color.rgb(150, 144, 170), STOP = Color.rgb(200, 44, 60),
+            TASK = Color.rgb(196, 181, 253), OK = Color.rgb(134, 239, 172), BAD = Color.rgb(252, 129, 129);
+
+    /** One finished action, for the expanded strip and the app's Activity list. */
+    static final class Entry {
+        final String title; final boolean ok; final long at;
+        Entry(String title, boolean ok, long at) { this.title = title; this.ok = ok; this.at = at; }
+    }
+    private final ArrayList<Entry> recent = new ArrayList<>();   // oldest first, at most 50
+    private volatile String current = "", held = "";
+    private volatile List<String> plan = new ArrayList<>(), batchLeft = new ArrayList<>();
+    private volatile int planStep;                                // 1-based plan step running; 0 = none yet
+    private volatile boolean paused;
+    private final Object pauseLock = new Object();
 
     private volatile String task = "", action = "";
     private volatile String askMessage;          // null when not asking
@@ -79,6 +103,97 @@ final class StatusPanel {
     void setAction(String a) {
         action = a == null ? "" : a;
         touch();
+    }
+
+    /** A command starts. */
+    void begin(String what) {
+        current = what;
+        action = "▶ " + what;
+        touch();
+    }
+
+    /** A command finished. */
+    void end(String what, boolean ok) {
+        synchronized (recent) {
+            recent.add(new Entry(what, ok, System.currentTimeMillis()));
+            while (recent.size() > 50) recent.remove(0);
+        }
+        current = "";
+        action = (ok ? "✓ " : "✗ ") + what;
+        touch();
+    }
+
+    /** The last n finished actions, newest first. */
+    List<Entry> recent(int n) {
+        List<Entry> out = new ArrayList<>();
+        synchronized (recent) {
+            for (int i = recent.size() - 1; i >= 0 && out.size() < n; i--) out.add(recent.get(i));
+        }
+        return out;
+    }
+
+    void clearRecent() { synchronized (recent) { recent.clear(); } refresh(); }
+
+    /** Titles of the steps a script will run (status steps=[...]); empty clears. */
+    void setPlan(List<String> titles) {
+        plan = titles == null ? new ArrayList<String>() : titles;
+        planStep = 0;
+        touch();
+    }
+
+    void planAt(int step) { planStep = step; }
+
+    /** Batch steps still to run after the current one. */
+    void setBatchLeft(List<String> left) { batchLeft = left; refresh(); }
+
+    /** A command waiting for Resume (shown first under Up next). */
+    void holding(String what) { held = what == null ? "" : what; refresh(); }
+
+    List<String> upcoming() {
+        List<String> out = new ArrayList<>(batchLeft);
+        List<String> p = plan;
+        for (int i = Math.max(0, planStep); i < p.size(); i++) out.add(p.get(i));
+        return out;
+    }
+
+    boolean paused() { return paused; }
+
+    /** The command running now, or "". */
+    String current() { return current; }
+
+    void setPaused(boolean p) {
+        synchronized (pauseLock) {
+            if (paused == p) return;
+            paused = p;
+            pauseLock.notifyAll();
+        }
+        Log.add(p ? "Paused from the status strip." : "Resumed.");
+        touch();
+    }
+
+    /** Wait up to ms while paused. Returns true when not paused (any more). */
+    boolean awaitResume(long ms) {
+        long end = SystemClock.uptimeMillis() + ms;
+        synchronized (pauseLock) {
+            while (paused) {
+                long left = end - SystemClock.uptimeMillis();
+                if (left <= 0) return false;
+                try { pauseLock.wait(left); } catch (InterruptedException e) { return !paused; }
+            }
+            return true;
+        }
+    }
+
+    /** Stop everything: the on-phone agent, relay and bridge; clears pause and the queue. */
+    void stopAll(String why) {
+        Log.add(why);
+        setPaused(false);
+        svc.agent.stop();
+        svc.relay.stop();
+        svc.remote.stop();
+        plan = new ArrayList<>();
+        batchLeft = new ArrayList<>();
+        hide();
     }
 
     /**
@@ -131,13 +246,14 @@ final class StatusPanel {
 
     /** Make both windows ignore touches while Claude's gesture runs, so it reaches the app below. */
     void passThrough(final boolean on) {
-        if (bar == null && card == null) return;
+        if (bar == null && card == null && panel == null) return;
         passThrough = on;
         final CountDownLatch done = new CountDownLatch(1);
         main.post(new Runnable() {
             @Override public void run() {
                 applyTouchable(bar, barLp);
                 applyTouchable(card, cardLp);
+                applyTouchable(panel, panelLp);
                 done.countDown();
             }
         });
@@ -147,6 +263,7 @@ final class StatusPanel {
     void hide() {
         task = "";
         action = "";
+        expanded = false;
         lastActivity = 0;
         clearAsk();
     }
@@ -195,17 +312,29 @@ final class StatusPanel {
     private final Runnable sync = new Runnable() {
         @Override public void run() {
             boolean active = lastActivity > 0 && SystemClock.uptimeMillis() - lastActivity < IDLE_HIDE_MS;
-            boolean wantBar = !sensitive && (active || svc.agent.isRunning() || askMessage != null);
-            boolean wantCard = !sensitive && askMessage != null;
-            if (wantBar) {
+            boolean want = !sensitive && (active || paused || svc.agent.isRunning() || askMessage != null);
+            boolean wantPanel = want && expanded;
+            if (want && !wantPanel) {
                 ensureBar();
-                taskView.setText(task);
-                taskView.setVisibility(task.isEmpty() ? View.GONE : View.VISIBLE);
+                taskView.setText(paused ? (task.isEmpty() ? "Paused" : task + " · paused") : task);
+                taskView.setVisibility(task.isEmpty() && !paused ? View.GONE : View.VISIBLE);
                 actionView.setText(action.isEmpty() ? "Claude is controlling this phone" : action);
+                pauseBtn.setText(paused ? "▶" : "❚❚");
+                pauseBtn.setBackground(round(paused ? ACCENT : CHIP, dp(13)));
+                pauseBtn.setTextColor(paused ? Color.rgb(30, 20, 60) : Color.WHITE);
             } else {
                 removeView(bar);
                 bar = null;
             }
+            if (wantPanel) {
+                ensurePanel();
+                fillPanel();
+            } else {
+                removeView(panel);
+                panel = null;
+                if (!want) expanded = false;
+            }
+            boolean wantCard = !sensitive && askMessage != null;
             if (wantCard) {
                 ensureCard();
                 cardText.setText(askMessage);
@@ -215,6 +344,47 @@ final class StatusPanel {
             }
         }
     };
+
+    private final Runnable autoCollapse = new Runnable() {
+        @Override public void run() { expanded = false; refresh(); }
+    };
+
+    /** Keep the expanded strip open another 30 s (it closes by itself so it doesn't hide the app). */
+    private void keepOpen() {
+        main.removeCallbacks(autoCollapse);
+        main.postDelayed(autoCollapse, 30_000);
+    }
+
+    private void setExpanded(boolean on) {
+        expanded = on;
+        if (on) keepOpen(); else main.removeCallbacks(autoCollapse);
+        sync.run();
+    }
+
+    private static GradientDrawable round(int color, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        return g;
+    }
+
+    private TextView text(String t, float sp, int color, boolean bold) {
+        TextView v = new TextView(svc);
+        v.setText(t);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        v.setTextColor(color);
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return v;
+    }
+
+    private TextView circleButton(String t, int color) {
+        TextView b = text(t, 10, Color.WHITE, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(round(color, dp(13)));
+        return b;
+    }
 
     private WindowManager wm() { return (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE); }
 
@@ -254,59 +424,44 @@ final class StatusPanel {
         LinearLayout row = new LinearLayout(svc);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(10), 0, dp(2), 0);
+        row.setPadding(dp(10), 0, dp(4), 0);
         row.setMinimumHeight(sb);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(235, 20, 20, 24));
-        bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(12), dp(12), 0, 0});
+        bg.setColor(BG);
+        bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(14), dp(14), 0, 0});
         row.setBackground(bg);
 
         LinearLayout texts = new LinearLayout(svc);
         texts.setOrientation(LinearLayout.VERTICAL);
-        taskView = new TextView(svc);
-        taskView.setTextColor(Color.rgb(255, 196, 120));
-        taskView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        taskView.setSingleLine(true);
-        taskView.setEllipsize(TextUtils.TruncateAt.END);
-        actionView = new TextView(svc);
-        actionView.setTextColor(Color.WHITE);
-        actionView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        actionView.setSingleLine(true);
-        actionView.setEllipsize(TextUtils.TruncateAt.END);
+        taskView = text("", 10, TASK, false);
+        actionView = text("", 11, Color.WHITE, false);
         texts.addView(taskView);
         texts.addView(actionView);
         // Stay left of a centre camera hole and leave the right half for pulling down the shade.
-        int maxText = dm.widthPixels / 2 - dp(24) - dp(52);
+        int maxText = dm.widthPixels / 2 - dp(24) - dp(64);
         taskView.setMaxWidth(maxText);
         actionView.setMaxWidth(maxText);
+        texts.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setExpanded(true); }
+        });
         row.addView(texts, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        Button stop = new Button(svc);
-        stop.setText("Stop");
-        stop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        stop.setTextColor(Color.WHITE);
-        stop.setMinHeight(0);
-        stop.setMinimumHeight(0);
-        stop.setMinWidth(0);
-        stop.setMinimumWidth(0);
-        stop.setPadding(dp(8), dp(2), dp(8), dp(2));
-        GradientDrawable sbg = new GradientDrawable();
-        sbg.setColor(Color.rgb(190, 40, 40));
-        sbg.setCornerRadius(dp(10));
-        stop.setBackground(sbg);
-        stop.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                Log.add("Stopped from the status strip.");
-                svc.agent.stop();
-                svc.relay.stop();
-                svc.remote.stop();
-                hide();
-            }
+        int size = Math.max(dp(22), Math.min(dp(26), sb - dp(4)));
+        pauseBtn = circleButton("❚❚", CHIP);
+        pauseBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setPaused(!paused); }
         });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                Math.max(dp(20), sb - dp(8)));
-        slp.leftMargin = dp(8);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(size, size);
+        plp.leftMargin = dp(8);
+        row.addView(pauseBtn, plp);
+
+        TextView stop = circleButton("■", STOP);
+        stop.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { stopAll("Stopped from the status strip."); }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(size, size);
+        slp.leftMargin = dp(6);
         row.addView(stop, slp);
 
         barLp = params(WindowManager.LayoutParams.WRAP_CONTENT);
@@ -316,6 +471,152 @@ final class StatusPanel {
         if (passThrough) barLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try { wm().addView(row, barLp); bar = row; }
         catch (Exception e) { Log.add("Status strip failed: " + e); }
+    }
+
+    /** The expanded strip: header, Pause/Resume and Stop, Done (last 5), Now, Up next. */
+    private void ensurePanel() {
+        if (panel != null) return;
+        LinearLayout box = new LinearLayout(svc);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), statusBarHeight() + dp(8), dp(18), dp(16));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(BG);
+        bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(26), dp(26), dp(26), dp(26)});
+        box.setBackground(bg);
+        box.setElevation(dp(8));
+        panelBody = box;
+        // Tapping outside closes it.
+        box.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_OUTSIDE) { setExpanded(false); return true; }
+                keepOpen();
+                return false;
+            }
+        });
+        panelLp = params(WindowManager.LayoutParams.MATCH_PARENT);
+        panelLp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        panelLp.gravity = Gravity.TOP | Gravity.START;
+        if (passThrough) panelLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm().addView(box, panelLp); panel = box; }
+        catch (Exception e) { Log.add("Status panel failed: " + e); }
+    }
+
+    private void fillPanel() {
+        LinearLayout box = panelBody;
+        if (box == null) return;
+        box.removeAllViews();
+        View.OnClickListener collapse = new View.OnClickListener() {
+            @Override public void onClick(View v) { setExpanded(false); }
+        };
+
+        // header: task / current + progress
+        LinearLayout hd = new LinearLayout(svc);
+        hd.setGravity(Gravity.CENTER_VERTICAL);
+        hd.setOnClickListener(collapse);
+        LinearLayout tt = new LinearLayout(svc);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        if (!task.isEmpty()) tt.addView(text(task, 12, TASK, false));
+        String now = paused ? "Paused" : !current.isEmpty() ? current
+                : action.isEmpty() ? "Waiting for Claude" : action.replaceFirst("^[▶✓✗] ", "");
+        LinearLayout nowRow = new LinearLayout(svc);
+        nowRow.setGravity(Gravity.CENTER_VERTICAL);
+        nowRow.addView(text(now, 16, Color.WHITE, true));
+        if (paused) {
+            TextView chip = text("PAUSED", 10, Color.rgb(30, 20, 60), true);
+            chip.setBackground(round(ACCENT, dp(8)));
+            chip.setPadding(dp(7), dp(2), dp(7), dp(2));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+            clp.leftMargin = dp(8);
+            nowRow.addView(chip, clp);
+        }
+        tt.addView(nowRow);
+        hd.addView(tt, new LinearLayout.LayoutParams(0, -2, 1f));
+        List<String> p = plan;
+        String prog = p.isEmpty() ? "" : "step " + Math.max(1, Math.min(planStep, p.size())) + " of " + p.size() + "  ";
+        hd.addView(text(prog + "▴", 12, MUTED, false));
+        box.addView(hd);
+
+        // buttons
+        LinearLayout btns = new LinearLayout(svc);
+        TextView pz = text(paused ? "▶  Resume" : "❚❚  Pause", 14, paused ? Color.rgb(30, 20, 60) : Color.WHITE, true);
+        pz.setGravity(Gravity.CENTER);
+        pz.setBackground(round(paused ? ACCENT : CHIP, dp(14)));
+        pz.setPadding(0, dp(11), 0, dp(11));
+        pz.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { keepOpen(); setPaused(!paused); }
+        });
+        TextView st = text("■  Stop", 14, Color.WHITE, true);
+        st.setGravity(Gravity.CENTER);
+        st.setBackground(round(STOP, dp(14)));
+        st.setPadding(0, dp(11), 0, dp(11));
+        st.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { expanded = false; stopAll("Stopped from the status strip."); }
+        });
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -2, 1f);
+        LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, -2, 1f);
+        b.leftMargin = dp(10);
+        btns.addView(pz, a);
+        btns.addView(st, b);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = dp(14);
+        box.addView(btns, blp);
+
+        // done
+        List<Entry> done = recent(5);
+        if (!done.isEmpty()) {
+            box.addView(section("Done"));
+            for (int i = done.size() - 1; i >= 0; i--) {
+                Entry e = done.get(i);
+                box.addView(item(e.ok ? "✓" : "✗", e.title, e.ok ? OK : BAD, Color.rgb(190, 185, 205), false));
+            }
+        }
+        // now
+        if (!paused && !current.isEmpty()) {
+            box.addView(section("Now"));
+            box.addView(item("▶", current, ACCENT, Color.WHITE, true));
+        }
+        // up next
+        List<String> next = upcoming();
+        if (!held.isEmpty()) next.add(0, held);
+        box.addView(section(paused ? "Up next (on hold)" : "Up next"));
+        if (next.isEmpty()) {
+            box.addView(item("…", paused ? "Nothing queued. New commands wait until you resume."
+                    : "Waiting for Claude", MUTED, MUTED, false));
+        } else {
+            for (int i = 0; i < Math.min(5, next.size()); i++)
+                box.addView(item(paused && i == 0 ? "❚❚" : "○", next.get(i), MUTED, Color.rgb(225, 222, 235), false));
+            if (next.size() > 5) box.addView(item("", "+ " + (next.size() - 5) + " more", MUTED, MUTED, false));
+        }
+        if (paused) {
+            TextView note = new TextView(svc);
+            note.setText("Claude is told the phone is paused and waits. Nothing runs until you tap Resume.");
+            note.setTextColor(MUTED);
+            note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            note.setPadding(0, dp(10), 0, 0);
+            box.addView(note);
+        }
+    }
+
+    private TextView section(String t) {
+        TextView v = text(t.toUpperCase(java.util.Locale.ROOT), 11, MUTED, true);
+        v.setLetterSpacing(0.12f);
+        v.setPadding(0, dp(14), 0, dp(4));
+        return v;
+    }
+
+    private View item(String mark, String title, int markColor, int color, boolean highlight) {
+        LinearLayout r = new LinearLayout(svc);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(highlight ? dp(10) : 0, dp(5), dp(10), dp(5));
+        if (highlight) r.setBackground(round(CHIP, dp(10)));
+        TextView m = text(mark, 13, markColor, true);
+        m.setGravity(Gravity.CENTER);
+        r.addView(m, new LinearLayout.LayoutParams(dp(22), -2));
+        TextView t = text(title, 14, color, highlight);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        tlp.leftMargin = dp(8);
+        r.addView(t, tlp);
+        return r;
     }
 
     private void ensureCard() {

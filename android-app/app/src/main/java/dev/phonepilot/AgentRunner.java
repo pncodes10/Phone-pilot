@@ -144,6 +144,9 @@ public final class AgentRunner {
                     if (input == null) input = new JSONObject();
                     Log.add("Step " + step + ": " + name + " " + input);
                     svc.showOverlay("On-phone agent, step " + step);
+                    // Paused from the status strip: wait here (no tunnel limits on the phone itself).
+                    while (svc.panel.paused() && !stopRequested) svc.panel.awaitResume(1000);
+                    if (stopRequested) return "Stopped by you.";
                     DeviceTools.Result res = tools.run(name, input);
                     Log.add("  → " + shorten(res.text));
                     JSONObject tr = new JSONObject();
