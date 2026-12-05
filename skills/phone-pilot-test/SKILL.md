@@ -5,7 +5,7 @@ description: "Drive pranesh's Android phone through the Phone Pilot app (Wi-Fi b
 
 # Testing apps on the phone with Phone Pilot
 
-Phone Pilot is an Accessibility Service app on the user's Android phone (Samsung S23 FE, 1080x2340). Its Wi-Fi bridge (port 8765, Bearer token) is exposed to the internet by a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl.py`, one command per call, about 0.6-2 s each.
+Phone Pilot is an Accessibility Service app on the user's Android phone (Samsung S23 FE, 1080x2340). Its Wi-Fi bridge (port 8765, Bearer token) is exposed to the internet by a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl.py`, about 0.6-2 s per round trip; join several commands with `+` to send them in one round trip (section 3).
 
 Source: https://github.com/pncodes10/Phone-pilot (usually checked out at /home/user/Phone-pilot; if not, `ls -d /home/user/*/phonectl.py`). The prebuilt `PhonePilot.apk` is in the repo root. This skill is written for **Phone Pilot 0.10+**; with an older app the new tools answer "Unknown tool": ask the user to install the current `PhonePilot.apk`.
 
@@ -45,10 +45,8 @@ export PHONE_APP="com.example.notes"          # guard: taps refuse when another 
 C="timeout 100 python3 /home/user/Phone-pilot/phonectl.py"
 $C status "Notes: add a note"                 # task line on the phone
 $C launch_app com.example.notes               # returns the screen, numbered
-$C tap_text "New note"                        # tap by visible text
-$C type_text text="Shopping" id=6             # type into item [6] from the latest screen
-$C tap_text Save
-$C wait_for text="Shopping" timeout=5         # check, without fixed sleeps
+# one round trip for the whole sequence: join commands with a lone +
+$C tap_text "New note" + type_text text="Shopping" res_id=title + tap_text Save + wait_for text="Shopping" timeout=5
 $C ask_user "Please sign in, then tap Done" wait=80   # ring the person when blocked
 ```
 
@@ -96,7 +94,7 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 | `list_apps "storage"` | Find an app's package from its name: prints `Storage Planner  (com.storageplanner)`, one app per line. `launch_app` also takes the plain name. |
 | `install_apk app-debug.apk` / `install_apk build.zip` / `install_apk https://.../app.apk` | **Install a build** (Phone Pilot 0.11+). A local file is sent over the bridge first (up to 500 MB; about 100 MB through a quick tunnel); a link is downloaded by the phone. A `.zip` is opened and the APK inside installed (base + split APKs together); `apk=release` picks one when it holds several. It errors with `No APK file found` and the zip's contents when there is none. Phone Pilot taps Install in Android's dialog itself and prints `Installed <package> <version>` or `Updated <old> -> <new>`. `phonectl` keeps waiting through long downloads. |
 | `open_url`, `wait seconds=1` | Misc. Prefer `wait_for` over fixed `wait`. |
-| `batch '[["tap_id",{"id":5}],["type_text",{"text":"hi"}]]'` | Several steps in one round trip, stops at the first error |
+| `tap_text Edit + type_text x + tap_text Save` | **Batch**: any commands joined with a lone `+` run on the phone in one round trip, stop at the first error, and return one screen at the end (section "Batch by default"). JSON form: `batch '[["tap_id",{"id":5}],["type_text",{"text":"hi"}]]'` |
 
 **The phone shows what you are doing.** Every command updates a small strip at the top left of the phone ("Claude: Tapping \"Save\"…", then ✓ or ✗) with Pause and Stop buttons. Tapping it expands a panel with the last 5 actions, the current one and what is next. Your taps pass through it, it hides itself on system screens (file picker, permission and install dialogs) and after 60 s without commands, and `get_screen` never lists it. Stop ends the bridge: if commands suddenly fail to connect, the user may have pressed it.
 
@@ -106,15 +104,31 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 
 **Every action returns the new screen** after it settles, as `ok: <message>` (or `error: ...`), a blank line, `screen:`, then the screen list. So you rarely need a separate `get_screen`. Add `observe=false` to get only the first line (faster when you don't need the screen, e.g. inside loops).
 
+### Batch by default
+
+Every round trip costs tunnel time and, worse, one of your turns: reading the result and deciding the next tap. So **send what you already know in one batch**, and only come back to read the screen where you genuinely need to decide something.
+
+```bash
+$C tap_text Settings + tap_text "Dark mode" + press_button back + wait_for text="Home" timeout=5
+```
+
+- **Plan the sequence from the screen you have.** After reading a screen, write out every step you can already predict (open a menu, fill a form, save, check the result) and send them as one `+` chain, usually 2-6 steps. One reply tells you whether all of it worked.
+- **End the batch with a check**: `wait_for text=... timeout=5` (or `wait_gone`) as the last step proves the sequence landed, so you don't need a separate look.
+- **It stops at the first error** and tells you which step failed (`3. tap_text: error: ...`), with the screen at that point. Fix that one step and send the rest again; nothing after it ran.
+- **Inside a batch, target by text** (`tap_text`, `type_text ... res_id=`, `wait_for`). Screens change between steps, so `tap_id` numbers are only safe for the first step(s), before anything navigates. If a step's target only becomes known after seeing the next screen, end the batch there.
+- `observe=false` on the last step skips the closing screen (you get one line per step).
+- **Keep the waits short**: the whole batch must finish in about 80 s, the tunnel's limit. Put long waits (`install_apk`, `wait_for ... timeout=60`) in their own call.
+- **Only break the batch** when the next step depends on what appears (a result you must read, a dialog that may or may not show, an unknown list). That is where you think; everything else goes in one go.
+- Add `status "Task" steps='[...]'` first for longer flows, so the user sees what's coming.
+
 ### Go fast
 
 Each `phonectl` call costs about 0.6-1 s of tunnel time, plus the time the screen takes to settle. Most of a run is spent on calls you didn't need:
-- **Chain several commands in one Bash call**, with a check between them, instead of one tool call per command. Stop the chain when a result says `error:` or `app=` is wrong (see the scenarios).
+- **Batch** (above) instead of one call per command.
 - **Read the returned screen.** Every action already returns it; don't follow an action with `get_screen`.
 - **Tap by text** (`tap_text Save`) when you know the label: no need to read the screen first. Use `tap_id` for items without a unique label.
 - **Let the phone wait.** `wait_for ... enabled=true`, `wait_gone` and `scroll_to` loop on the phone, every 300 ms, in one call. A Bash loop of `get_screen` calls costs a second per check.
 - **`observe=false labels=false`** for steps whose screen you don't need (fixed navigation you have done before, timing runs).
-- **`batch`** a known sequence (`[["tap_text",{"text":"Edit"}],["type_text",{"text":"x"}],["tap_text",{"text":"Save"}]]`): one round trip, stops at the first error, returns one screen at the end.
 - **Write a test script** (section 4) for anything you'll run twice. It runs with no thinking between steps.
 - **Ask early.** If a step needs the person (picker, sign-in, unlock), `ask_user` at once instead of trying taps that can't work.
 
@@ -169,20 +183,14 @@ The user: "I installed the new Notes build. Check that adding a note works, and 
 export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN" PHONE_APP=com.example.notes
 C="timeout 100 python3 /home/user/Phone-pilot/phonectl.py"
 
-# 1. Explore once, reading each returned screen (one Bash call, stops at the first error).
-$C status "Notes: add-a-note check"
-$C launch_app com.example.notes labels=false | tee /tmp/s.txt | head -30
-grep -q "^error" /tmp/s.txt && exit 1
-$C tap_text "New note" labels=false | head -30
+# 1. Explore: everything you can predict goes in one batch.
+$C status "Notes: add-a-note check" + launch_app com.example.notes + tap_text "New note" | head -30
 ```
 
-Read the screen that came back, pick the title field's number, then continue:
+Read the screen that came back, pick the title field's number, then finish in one more batch:
 
 ```bash
-$C type_text text="Shopping" id=6 observe=false
-$C press_button back observe=false              # hide the keyboard
-$C tap_text Save labels=false | head -20
-$C wait_for text="Shopping" timeout=5 observe=false
+$C type_text text="Shopping" id=6 + press_button back + tap_text Save + wait_for text="Shopping" timeout=5 | head -30
 ```
 
 ```bash
@@ -212,10 +220,8 @@ export PHONE_PAIRING=... PHONE_APP=com.example.app,com.google.android.documentsu
 C="timeout 100 python3 /home/user/Phone-pilot/phonectl.py"
 t(){ l=$1; shift; s=$(date +%s%3N); $C "$@" > /tmp/last.txt; echo "$l: $(( $(date +%s%3N)-s )) ms"; }
 
-$C status "Compress test"
-t "open app"      launch_app com.example.app labels=false
-t "open lab"      tap_text "Algorithm Lab" labels=false
-t "pick pictures" tap_text "Pick pictures" labels=false
+# Batch what doesn't need its own time; time the steps the user asked about separately.
+t "open picker"   status "Compress test" + launch_app com.example.app + tap_text "Algorithm Lab" + tap_text "Pick pictures"
 ```
 
 The system file picker ignores automated taps, so ring the person and wait:
@@ -223,8 +229,7 @@ The system file picker ignores automated taps, so ring the person and wait:
 ```bash
 t "user picks"    ask_user "Please tap one camera photo in the picker (or the file you want tested), then tap Done" wait=80
 t "check"         get_screen labels=false; grep "1 of 1" /tmp/last.txt     # which file was picked?
-t "find button"   scroll_to text="Compress (test copy)" observe=false
-t "start"         tap_text "Compress (test copy)" exact=true observe=false
+t "start"         scroll_to text="Compress (test copy)" + tap_text "Compress (test copy)" exact=true observe=false
 t "job runs"      wait_for text="Compress (test copy)" exact=true enabled=true timeout=60 observe=false
 t "find log"      scroll_to text="Compress 2026" observe=false
 $C get_text text="Compress 2026" | tail -n +2 > compress-log.txt   # full text; drop the "<n> characters:" header

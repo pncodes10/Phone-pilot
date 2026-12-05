@@ -136,6 +136,21 @@ public final class DeviceTools {
                           "check", "boolean", "Report on the install already started")));
             t.put(tool("wait", "Fixed pause (max 10 seconds). Prefer wait_for or wait_gone.",
                     props("seconds", "number", "Seconds to wait"), "seconds"));
+            JSONObject step = new JSONObject().put("type", "object")
+                    .put("properties", new JSONObject()
+                            .put("name", new JSONObject().put("type", "string").put("description", "Tool name, e.g. tap_text"))
+                            .put("input", new JSONObject().put("type", "object").put("description", "That tool's input")))
+                    .put("required", new JSONArray().put("name"));
+            JSONObject bp = new JSONObject()
+                    .put("steps", new JSONObject().put("type", "array").put("items", step)
+                            .put("description", "Steps in order, e.g. [{\"name\":\"tap_text\",\"input\":{\"text\":\"Save\"}}]"));
+            t.put(tool("batch",
+                    "Run several actions in one call: prefer this whenever you can already predict the next "
+                    + "2-6 steps (open a menu, fill a form, save, then wait_for the result). Runs them in order, "
+                    + "stops at the first error and reports each step's result, then returns the screen once. "
+                    + "Target by text (tap_text, wait_for) inside a batch: item numbers from tap_id go stale "
+                    + "once a step changes the screen. Keep it under about 80 s in total.",
+                    bp, "steps"));
             return t;
         } catch (JSONException e) {
             throw new RuntimeException(e);

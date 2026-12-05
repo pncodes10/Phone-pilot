@@ -629,7 +629,9 @@ def main() -> None:
     ap.add_argument("pairing", help='pairing text from the app, or "-" (or nothing) to read PHONE_PAIRING')
     ap.add_argument("tool", help="get_screen, tap_id, tap_text, type_text, wait_for, wait_gone, screenshot, tap, "
                                  "swipe, scroll, press_button, list_apps, launch_app, open_url, long_press, "
-                                 "wait, install_apk FILE_OR_URL, batch, or 'run SCRIPT'")
+                                 "wait, install_apk FILE_OR_URL, batch, or 'run SCRIPT'. Join several "
+                                 "commands with a lone + to send them as one batch: "
+                                 "tap_text Edit + type_text x + tap_text Save")
     ap.add_argument("input", nargs="*", help="tool arguments as JSON, or key=value pairs")
     ap.add_argument("--out", default="screenshot.jpg", help="where to save a screenshot")
     ap.add_argument("--timeout", type=float, default=90)
@@ -640,7 +642,29 @@ def main() -> None:
     if not pairing:
         raise SystemExit("No pairing: pass it first or set PHONE_PAIRING.")
     tool = a.tool
-    args = parse_args_text(tool, a.input)
+    if "+" in a.input:
+        # "tap_text Edit + type_text x + tap_text Save": several steps in one round trip (a batch).
+        groups, cur = [], [tool]
+        for p in a.input:
+            if p == "+":
+                groups.append(cur)
+                cur = []
+            else:
+                cur.append(p)
+        groups.append(cur)
+        steps = []
+        for g in groups:
+            if not g:
+                continue
+            if g[0] == "batch":
+                raise SystemExit("Don't nest batch inside a '+' chain.")
+            steps.append({"name": g[0], "input": parse_args_text(g[0], g[1:])})
+        tool, args = "batch", {"steps": steps}
+        # observe=false on the last step also skips the batch's closing screen.
+        if steps and steps[-1]["input"].get("observe") is False:
+            args["observe"] = False
+    else:
+        args = parse_args_text(tool, a.input)
     # "batch" takes a list of [name, input] pairs (or {"name","input"} objects).
     if tool == "batch" and isinstance(args, list):
         args = {"steps": [{"name": s[0], "input": s[1] if len(s) > 1 else {}} if isinstance(s, list) else s for s in args]}
