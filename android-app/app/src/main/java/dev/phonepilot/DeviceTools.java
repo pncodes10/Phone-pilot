@@ -19,7 +19,9 @@ public final class DeviceTools {
 
     private final PilotService svc;
 
-    DeviceTools(PilotService svc) { this.svc = svc; }
+    private final Scripts scripts;
+
+    DeviceTools(PilotService svc) { this.svc = svc; this.scripts = new Scripts(svc); }
 
     // ------------------------------------------------------------------ schemas
 
@@ -45,10 +47,12 @@ public final class DeviceTools {
                     observe(props("id", "integer", "Item number, e.g. 5 for [5]")), "id"));
             t.put(tool("tap_text",
                     "Tap the visible item whose text, description or hint matches (case-insensitive; exact "
-                    + "matches and clickable items win). Pass res_id to match a resource id instead or as well.",
+                    + "matches and clickable items win). Pass res_id to match a resource id instead or as well. "
+                    + "Waits up to wait seconds (default 2) for it to appear, e.g. while the screen loads.",
                     observe(props("text", "string", "Text to match (contains, unless exact)",
                                   "res_id", "string", "Resource id, e.g. save_btn",
-                                  "exact", "boolean", "Whole text must match"))));
+                                  "exact", "boolean", "Whole text must match",
+                                  "wait", "number", "Seconds to wait for it to appear (default 2, 0 = don't)"))));
             t.put(tool("tap_element", "Old name for tap_id.",
                     observe(props("index", "integer", "Item number")), "index"));
             t.put(tool("tap", "Tap at real screen pixel coordinates.",
@@ -63,10 +67,14 @@ public final class DeviceTools {
             t.put(tool("scroll", "Scroll the screen. 'down' reveals content further down the page.",
                     observe(enumProp("direction", "up", "down", "left", "right")), "direction"));
             t.put(tool("type_text",
-                    "Type into a text field. Pass id (item number) to choose the field, otherwise the focused "
-                    + "field is used. Replaces the field's text unless append is true. submit presses Enter/Go/Search.",
-                    observe(props("text", "string", "Text to type", "id", "integer", "Field item number (optional)",
-                          "submit", "boolean", "Press Enter afterwards", "append", "boolean", "Keep existing text")),
+                    "Type into a text field. Choose the field with into (its hint, label or text, e.g. \"Title\"), "
+                    + "res_id, or id (item number); otherwise the focused field is used. into/res_id wait up to "
+                    + "wait seconds (default 2) for the field. Replaces the field's text unless append is true. "
+                    + "submit presses Enter/Go/Search.",
+                    observe(props("text", "string", "Text to type", "into", "string", "The field's hint, label or text",
+                          "res_id", "string", "The field's resource id", "id", "integer", "Field item number",
+                          "submit", "boolean", "Press Enter afterwards", "append", "boolean", "Keep existing text",
+                          "wait", "number", "Seconds to wait for the field (default 2)")),
                     "text"));
             t.put(tool("press_button", "Press a system button.",
                     observe(enumProp("button", "back", "home", "recents", "notifications", "quick_settings", "lock_screen")),
@@ -138,19 +146,70 @@ public final class DeviceTools {
                     props("seconds", "number", "Seconds to wait"), "seconds"));
             JSONObject step = new JSONObject().put("type", "object")
                     .put("properties", new JSONObject()
-                            .put("name", new JSONObject().put("type", "string").put("description", "Tool name, e.g. tap_text"))
-                            .put("input", new JSONObject().put("type", "object").put("description", "That tool's input")))
+                            .put("name", new JSONObject().put("type", "string").put("description", "Tool name, e.g. tap_text, or stop_if"))
+                            .put("input", new JSONObject().put("type", "object").put("description",
+                                    "That tool's input; add \"optional\": true to skip the step if it fails")))
                     .put("required", new JSONArray().put("name"));
+            JSONObject stepsProp = new JSONObject().put("type", "array").put("items", step)
+                    .put("description", "Steps in order, e.g. [{\"name\":\"tap_text\",\"input\":{\"text\":\"Save\"}}]");
+            JSONObject dismissProp = new JSONObject().put("type", "array").put("items", new JSONObject().put("type", "string"))
+                    .put("description", "Popup buttons to close whenever they show up before a step, e.g. "
+                            + "[\"Not now\", \"Skip\", \"Got it\"]. Labels that allow, pay, install, delete, send, "
+                            + "accept or sign in are refused.");
             JSONObject bp = new JSONObject()
-                    .put("steps", new JSONObject().put("type", "array").put("items", step)
-                            .put("description", "Steps in order, e.g. [{\"name\":\"tap_text\",\"input\":{\"text\":\"Save\"}}]"));
+                    .put("steps", stepsProp)
+                    .put("dismiss", dismissProp)
+                    .put("keep_going", new JSONObject().put("type", "boolean").put("description",
+                            "Run every step even after a failure and list all failures (checklists)"))
+                    .put("observe", new JSONObject().put("type", "boolean").put("description",
+                            "Return the screen at the end (default true)"));
             t.put(tool("batch",
                     "Run several actions in one call: prefer this whenever you can already predict the next "
-                    + "2-6 steps (open a menu, fill a form, save, then wait_for the result). Runs them in order, "
-                    + "stops at the first error and reports each step's result, then returns the screen once. "
-                    + "Target by text (tap_text, wait_for) inside a batch: item numbers from tap_id go stale "
-                    + "once a step changes the screen. Keep it under about 80 s in total.",
+                    + "2-6 steps (open a menu, fill a form, save, then wait_for the result). Runs them in order "
+                    + "and reports each step with its time, then returns the screen once. Stops at the first "
+                    + "failure unless keep_going. Tap and type steps wait up to 2 s for their target. A step with "
+                    + "\"optional\": true is skipped if it fails (a popup that may or may not show). The step "
+                    + "{\"name\":\"stop_if\",\"input\":{\"text\":\"Sign in\"}} ends the batch early, as a "
+                    + "success, when that text is on screen. Target by text inside a batch (tap_text, type_text "
+                    + "into=): item numbers go stale once a step changes the screen. Keep it under about 80 s.",
                     bp, "steps"));
+            JSONObject sp = new JSONObject()
+                    .put("name", new JSONObject().put("type", "string").put("description",
+                            "Short name, letters/digits/-/_/., e.g. open-dark-mode"))
+                    .put("description", new JSONObject().put("type", "string").put("description",
+                            "What it does and where it ends, e.g. \"Opens Notes > Settings > Appearance\""))
+                    .put("app", new JSONObject().put("type", "string").put("description",
+                            "Package the steps must happen in (guard; comma-separate pickers)"))
+                    .put("steps", stepsProp)
+                    .put("dismiss", dismissProp)
+                    .put("keep_going", new JSONObject().put("type", "boolean").put("description", "Run every step even after a failure"));
+            t.put(tool("save_script",
+                    "Save a flow on the phone under a name, to run later with run_script in one call. Use it "
+                    + "whenever you will repeat the same steps, e.g. after every build: open the app and go to the "
+                    + "screen you are working on. Same steps as batch (optional, stop_if, dismiss). String "
+                    + "values may contain ${var}, filled in by run_script vars. Saving an existing name replaces it.",
+                    sp, "name", "steps"));
+            t.put(tool("run_script",
+                    "Run a saved script by name and return each step's result and time, then the screen. It runs "
+                    + "on the phone; if it takes longer than wait seconds the answer is \"Still running\": call "
+                    + "again with check=true. Check list_scripts first: a saved flow beats re-sending its steps.",
+                    new JSONObject()
+                            .put("name", new JSONObject().put("type", "string").put("description", "Script name"))
+                            .put("vars", new JSONObject().put("type", "object").put("description",
+                                    "Values for ${var} in the script, e.g. {\"title\": \"Shopping\"}"))
+                            .put("keep_going", new JSONObject().put("type", "boolean").put("description", "Override: run every step"))
+                            .put("check", new JSONObject().put("type", "boolean").put("description",
+                                    "Get the result of the script already running"))
+                            .put("wait", new JSONObject().put("type", "number").put("description",
+                                    "Seconds to wait for it (default 70, max 80)"))
+                            .put("observe", new JSONObject().put("type", "boolean").put("description",
+                                    "Return the screen at the end (default true)"))));
+            t.put(tool("list_scripts",
+                    "List the scripts saved on the phone: name, steps, app, variables, description and last run.",
+                    props("filter", "string", "Only names or descriptions containing this",
+                          "steps", "boolean", "Also list each script's steps")));
+            t.put(tool("delete_script", "Delete a saved script.",
+                    props("name", "string", "Script name"), "name"));
             return t;
         } catch (JSONException e) {
             throw new RuntimeException(e);
@@ -248,6 +307,22 @@ public final class DeviceTools {
     public Result run(String name, JSONObject in) { return run(name, in, PAUSE_HOLD_MS); }
 
     public Result run(String name, JSONObject in, long holdMs) {
+        try {
+            switch (name) {
+                case "run_script": return runScript(in);
+                case "save_script": return saveScript(in);
+                case "list_scripts": return listScripts(in);
+                case "delete_script": return deleteScript(in);
+                default: break;
+            }
+        } catch (Exception e) {
+            return err(name + " failed: " + e.getMessage());
+        }
+        Thread st = scriptThread;
+        if (st != null && st.isAlive() && Thread.currentThread() != st && !WHILE_SCRIPT.contains(name))
+            return err("The saved script \"" + scriptName + "\" is running (step " + stepNow + " of " + stepTotal
+                    + (stepTitle.isEmpty() ? "" : ": " + stepTitle) + "). Nothing was done. Wait for it with "
+                    + "run_script check=true, or ask the user to tap Stop on the phone.");
         boolean control = name.equals("ask_user") || name.equals("status");
         if (!control && svc.panel.paused()) {
             svc.panel.holding(describeAction(name, in));
@@ -369,9 +444,13 @@ public final class DeviceTools {
                     return act(in, svc.tapId(in.getInt("id")), true);
                 case "tap_element":
                     return act(in, svc.tapId(in.has("index") ? in.getInt("index") : in.getInt("id")), true);
-                case "tap_text":
-                    return act(in, svc.tapText(in.optString("text", ""), in.optString("res_id", ""),
-                            in.optBoolean("exact", false)), true);
+                case "tap_text": {
+                    long waited = awaitTarget(in.optString("text", ""), in.optString("res_id", ""),
+                            in.optBoolean("exact", false), in);
+                    PilotService.Outcome o = svc.tapText(in.optString("text", ""), in.optString("res_id", ""),
+                            in.optBoolean("exact", false));
+                    return act(in, waitedNote(o, waited), true);
+                }
                 case "tap":
                     return act(in, outcome(svc.tap(in.getInt("x"), in.getInt("y")), "Tapped"), true);
                 case "long_press":
@@ -382,9 +461,16 @@ public final class DeviceTools {
                             in.optInt("duration_ms", 300)), "Swiped"), true);
                 case "scroll":
                     return act(in, outcome(svc.scroll(in.getString("direction")), "Swiped"), true);
-                case "type_text":
+                case "type_text": {
+                    String into = in.optString("into", "").trim(), rid = in.optString("res_id", "").trim();
+                    if (!into.isEmpty() || !rid.isEmpty()) {
+                        long waited = awaitTarget(into, rid, false, in);
+                        return act(in, waitedNote(svc.typeInto(in.getString("text"), into, rid,
+                                in.optBoolean("submit", false), in.optBoolean("append", false)), waited), true);
+                    }
                     return act(in, svc.typeText(in.getString("text"), in.optInt("id", in.optInt("index", -1)),
                             in.optBoolean("submit", false), in.optBoolean("append", false)), true);
+                }
                 case "press_button":
                     return act(in, outcome(svc.pressButton(in.getString("button")), "Pressed"), true);
                 case "list_apps":
@@ -428,33 +514,14 @@ public final class DeviceTools {
                 case "scroll_to":
                     return scrollTo(in);
                 case "batch": {
-                    // Several actions in one round trip; stops at the first error. The new screen is
-                    // returned once at the end (observe=false or the old screen=false turns that off).
-                    JSONArray steps = in.optJSONArray("steps");
-                    StringBuilder log = new StringBuilder();
-                    byte[] img = null;
-                    boolean failed = false;
-                    for (int i = 0; steps != null && i < steps.length(); i++) {
-                        svc.panel.setBatchLeft(titles(steps, i + 1));
-                        JSONObject st = steps.getJSONObject(i);
-                        String n = st.getString("name");
-                        if ("batch".equals(n)) continue;
-                        JSONObject a = st.optJSONObject("input");
-                        a = a == null ? new JSONObject() : new JSONObject(a.toString());
-                        a.put("observe", false);
-                        if (in.has("in_app") && !a.has("in_app")) a.put("in_app", in.getString("in_app"));
-                        Result r = run(n, a);
-                        log.append(i + 1).append(". ").append(n).append(": ").append(r.text).append("\n");
-                        if (r.jpeg != null) img = r.jpeg;
-                        if (r.isError) { failed = true; break; }
-                    }
-                    svc.panel.setBatchLeft(new java.util.ArrayList<String>());
-                    if (in.optBoolean("observe", in.optBoolean("screen", true))) {
-                        Observed v = view(false, "auto");
-                        log.insert(0, failed ? "error:\n" : "ok:\n").append("\nscreen:\n").append(v.text);
-                        if (v.jpeg != null) img = v.jpeg;
-                    }
-                    return new Result(log.toString(), img, failed);
+                    // Several actions in one round trip. The new screen is returned once at the end
+                    // (observe=false or the old screen=false turns that off).
+                    StepOpts o = new StepOpts();
+                    o.dismiss = dismissList(in.optJSONArray("dismiss"));
+                    o.keepGoing = in.optBoolean("keep_going", false);
+                    o.inApp = in.optString("in_app", "").trim();
+                    Steps r = runSteps(in.optJSONArray("steps"), o);
+                    return finish(r, "", in.optBoolean("observe", in.optBoolean("screen", true)));
                 }
                 case "install_apk": {
                     String[] r = svc.installer.run(in.optString("url", "").trim(), in.optString("file", "").trim(),
@@ -473,6 +540,366 @@ public final class DeviceTools {
         } catch (Exception e) {
             return err(name + " failed: " + e);
         }
+    }
+
+    // ------------------------------------------------------------------ batches and saved scripts
+
+    /** Commands that may run while a saved script is running (they don't change the screen). */
+    private static final java.util.Set<String> WHILE_SCRIPT = new java.util.HashSet<>(java.util.Arrays.asList(
+            "status", "ask_user", "get_screen", "screenshot", "get_text", "list_apps"));
+
+    /** Labels dismiss= may never tap: they grant, pay, install, delete, send or agree to something. */
+    private static final String[] RISKY = {"allow", "install", "pay", "buy", "purchase", "subscribe", "delete",
+            "remove", "uninstall", "send", "confirm", "accept", "agree", "sign", "log in", "login", "grant",
+            "permit", "turn on", "enable", "update", "upgrade", "trust", "share", "erase", "reset", "format"};
+
+    private static final class StepOpts {
+        List<String> dismiss = new ArrayList<>();
+        boolean keepGoing;
+        String inApp = "";
+        boolean background;   // a saved script: wait out a pause, and stop when the user taps Stop
+    }
+
+    private static final class Steps {
+        final StringBuilder log = new StringBuilder();
+        byte[] img;
+        int total, ran, failed, skipped, stoppedAt;
+        String stopNote = "";
+        long ms;
+    }
+
+    private volatile Thread scriptThread;
+    private volatile String scriptName = "", stepTitle = "";
+    private volatile int stepNow, stepTotal;
+    private volatile boolean scriptCancel;
+    private volatile Result scriptResult;
+    private final Object scriptDone = new Object();
+
+    /** Stop button on the phone: a running saved script stops before its next step. */
+    void cancelScript() { scriptCancel = true; }
+
+    private static List<String> dismissList(JSONArray a) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            String l = a.optString(i, "").trim();
+            if (l.isEmpty()) continue;
+            String low = l.toLowerCase(java.util.Locale.ROOT);
+            for (String r : RISKY)
+                if (low.contains(r)) throw new IllegalArgumentException("dismiss can't include \"" + l + "\": labels "
+                        + "that allow, pay, install, delete, send, accept or sign in are never tapped automatically. "
+                        + "Use an optional tap_text step if the task really needs it.");
+            if (low.equals("ok") || low.equals("yes")) throw new IllegalArgumentException("dismiss can't include \""
+                    + l + "\": it confirms whatever the dialog asks. Use an optional tap_text step instead.");
+            out.add(l);
+        }
+        return out;
+    }
+
+    /** Close any listed popup that is on screen (whole-label match, clickable items only). */
+    private void dismissPopups(List<String> labels, StringBuilder log) {
+        for (String l : labels) {
+            for (android.view.accessibility.AccessibilityNodeInfo n : svc.findNodes(l, "", true)) {
+                android.view.accessibility.AccessibilityNodeInfo p = n.getParent();
+                if (!(n.isClickable() || (p != null && p.isClickable())) || !n.isEnabled()) continue;
+                if (svc.clickNode(n, "\"" + l + "\"").ok) {
+                    log.append("   closed \"").append(l).append("\"\n");
+                    Log.add("Closed \"" + l + "\" (dismiss list).");
+                    svc.waitForIdle(200, 300, 1500);
+                }
+                break;
+            }
+        }
+    }
+
+    /**
+     * Run steps in order: [{"name": tool, "input": {...}}]. A step's input may say optional=true (a
+     * failure is skipped). The pseudo-step stop_if {text|res_id} ends the run early, as a success,
+     * when that is on screen. Stops at the first failure unless keepGoing.
+     */
+    private Steps runSteps(JSONArray steps, StepOpts o) throws JSONException {
+        Steps r = new Steps();
+        r.total = steps == null ? 0 : steps.length();
+        stepTotal = r.total;
+        long t0 = SystemClock.uptimeMillis();
+        try {
+            for (int i = 0; i < r.total; i++) {
+                stepNow = i + 1;
+                svc.panel.setBatchLeft(titles(steps, i + 1));
+                JSONObject st = steps.getJSONObject(i);
+                String n = st.optString("name", "");
+                JSONObject a = st.optJSONObject("input");
+                a = a == null ? new JSONObject() : new JSONObject(a.toString());
+                boolean optional = a.optBoolean("optional", false);
+                a.remove("optional");
+                if (optional && !a.has("wait")) a.put("wait", 1);   // a popup that isn't there: don't wait long
+                a.put("observe", false);
+                if (!o.inApp.isEmpty() && !a.has("in_app")) a.put("in_app", o.inApp);
+                stepTitle = describeAction(n, a);
+                if (o.background) {
+                    while (svc.panel.paused() && !scriptCancel) svc.panel.awaitResume(1000);
+                }
+                if (scriptCancel) {
+                    r.stopNote = "Stopped from the phone before step " + (i + 1) + ".";
+                    r.failed++;
+                    break;
+                }
+                dismissPopups(o.dismiss, r.log);
+                long s0 = SystemClock.uptimeMillis();
+                Result res;
+                if (n.equals("stop_if")) {
+                    String text = a.optString("text", "").trim(), rid = a.optString("res_id", "").trim();
+                    if (present(text, rid, a.optBoolean("exact", false), null)) {
+                        String what = text.isEmpty() ? "id=" + rid : "\"" + text + "\"";
+                        r.log.append(i + 1).append(". stop_if: ").append(what).append(" is on screen; stopped here.\n");
+                        r.stoppedAt = i + 1;
+                        r.stopNote = "Stopped at step " + (i + 1) + " (stop_if " + what + ").";
+                        break;
+                    }
+                    res = ok("not on screen, carrying on.");
+                } else if (n.equals("batch") || n.endsWith("_script")) {
+                    res = err(n + " can't be a step of a batch or saved script.");
+                } else {
+                    res = run(n, a);
+                }
+                long ms = SystemClock.uptimeMillis() - s0;
+                String text = res.text.trim();
+                if (res.isError && optional) {
+                    int nl = text.indexOf('\n');
+                    r.log.append(i + 1).append(". ").append(n).append(": skipped (optional): ")
+                     .append(nl < 0 ? text : text.substring(0, nl)).append(" [").append(ms).append(" ms]\n");
+                    r.skipped++;
+                    continue;
+                }
+                r.ran++;
+                r.log.append(i + 1).append(". ").append(n).append(": ").append(res.isError ? "FAILED: " : "")
+                 .append(text).append(" [").append(ms).append(" ms]\n");
+                if (res.jpeg != null) r.img = res.jpeg;
+                if (res.isError) {
+                    r.failed++;
+                    if (!o.keepGoing) break;
+                }
+            }
+            if (!o.dismiss.isEmpty()) dismissPopups(o.dismiss, r.log);
+        } finally {
+            svc.panel.setBatchLeft(new ArrayList<String>());
+            r.ms = SystemClock.uptimeMillis() - t0;
+        }
+        return r;
+    }
+
+    /** Summary line + step log (+ the screen) for a batch or a saved script. */
+    private Result finish(Steps r, String title, boolean observe) {
+        StringBuilder sb = new StringBuilder();
+        String head = r.failed > 0 ? "error: " : "ok: ";
+        head += (title.isEmpty() ? "" : title + " ") + (r.failed > 0 ? r.failed + " step" + (r.failed == 1 ? "" : "s")
+                + " failed" : r.stoppedAt > 0 ? "stopped early" : "all steps passed")
+                + " (" + r.ran + " ran" + (r.skipped > 0 ? ", " + r.skipped + " skipped" : "") + " of " + r.total
+                + ", " + r.ms + " ms).";
+        sb.append(head);
+        if (!r.stopNote.isEmpty()) sb.append(' ').append(r.stopNote);
+        sb.append('\n').append(r.log);
+        byte[] img = r.img;
+        if (observe) {
+            Observed v = view(false, "auto");
+            sb.append("\nscreen:\n").append(v.text);
+            if (v.jpeg != null) img = v.jpeg;
+        }
+        return new Result(sb.toString(), img, r.failed > 0);
+    }
+
+    private Result saveScript(JSONObject in) throws Exception {
+        String name = Scripts.checkName(in.optString("name", ""));
+        JSONArray steps = in.optJSONArray("steps");
+        if (steps == null || steps.length() == 0) return err("Pass steps: [{\"name\": \"tap_text\", \"input\": {...}}, ...].");
+        for (int i = 0; i < steps.length(); i++) {
+            JSONObject st = steps.optJSONObject(i);
+            String n = st == null ? "" : st.optString("name", "");
+            if (n.isEmpty()) return err("Step " + (i + 1) + " has no name.");
+            if (n.equals("batch") || n.endsWith("_script")) return err("Step " + (i + 1) + ": " + n + " can't be a step.");
+            JSONObject a = st.optJSONObject("input");
+            if (n.equals("install_apk") && a != null && a.has("file"))
+                return err("Step " + (i + 1) + ": a saved script can install from a url, not an uploaded file.");
+        }
+        dismissList(in.optJSONArray("dismiss"));    // refuse risky labels now, not at run time
+        boolean existed = scripts.exists(name);
+        JSONObject s = existed ? scripts.load(name) : new JSONObject();
+        s.put("name", name);
+        s.put("description", in.optString("description", s.optString("description", "")));
+        s.put("app", in.optString("app", in.optString("in_app", "")).trim());
+        s.put("dismiss", in.has("dismiss") ? in.getJSONArray("dismiss") : new JSONArray());
+        s.put("keep_going", in.optBoolean("keep_going", false));
+        s.put("steps", steps);
+        s.put("vars", new JSONArray(Scripts.varsIn(steps)));
+        s.put("saved_at", System.currentTimeMillis());
+        scripts.save(s);
+        Log.add((existed ? "Updated" : "Saved") + " script \"" + name + "\" (" + steps.length() + " steps).");
+        List<String> vars = Scripts.varsIn(steps);
+        return ok((existed ? "Updated" : "Saved") + " script \"" + name + "\" (" + steps.length() + " steps"
+                + (vars.isEmpty() ? "" : ", variables: " + android.text.TextUtils.join(", ", vars)) + "). Run it with "
+                + "run_script name=" + name + (vars.isEmpty() ? "" : " vars={...}") + ".");
+    }
+
+    private Result listScripts(JSONObject in) throws Exception {
+        List<String> names = scripts.names();
+        if (names.isEmpty()) return ok("No saved scripts yet. Save a flow you'll repeat with save_script.");
+        String f = in.optString("filter", "").trim().toLowerCase(java.util.Locale.ROOT);
+        boolean steps = in.optBoolean("steps", false);
+        StringBuilder sb = new StringBuilder();
+        int shown = 0;
+        for (String n : names) {
+            JSONObject s = scripts.load(n);
+            if (s == null) continue;
+            String desc = s.optString("description", "");
+            if (!f.isEmpty() && !(n.toLowerCase(java.util.Locale.ROOT).contains(f)
+                    || desc.toLowerCase(java.util.Locale.ROOT).contains(f))) continue;
+            shown++;
+            JSONArray st = s.optJSONArray("steps");
+            sb.append(n).append(" (").append(st == null ? 0 : st.length()).append(" steps");
+            if (!s.optString("app", "").isEmpty()) sb.append(", ").append(s.optString("app"));
+            JSONArray vars = s.optJSONArray("vars");
+            if (vars != null && vars.length() > 0) sb.append(", vars: ").append(vars.join(", ").replace("\"", ""));
+            sb.append(')');
+            if (!desc.isEmpty()) sb.append(": ").append(desc);
+            JSONObject last = s.optJSONObject("last_run");
+            if (last != null) sb.append(" [last run ").append(ago(last.optLong("at"))).append(": ")
+                    .append(last.optBoolean("ok") ? "passed" : "failed").append(", ").append(last.optLong("ms")).append(" ms]");
+            sb.append('\n');
+            if (steps && st != null) {
+                for (int i = 0; i < st.length(); i++) {
+                    JSONObject x = st.getJSONObject(i);
+                    sb.append("   ").append(i + 1).append(". ").append(x.optString("name")).append(' ')
+                      .append(x.has("input") ? x.optJSONObject("input").toString() : "{}").append('\n');
+                }
+            }
+        }
+        return ok(shown == 0 ? "No saved script matches \"" + f + "\"." : sb.toString().trim());
+    }
+
+    private static String ago(long at) {
+        long s = Math.max(0, (System.currentTimeMillis() - at) / 1000);
+        if (s < 120) return s + " s ago";
+        if (s < 7200) return s / 60 + " min ago";
+        if (s < 172800) return s / 3600 + " h ago";
+        return s / 86400 + " days ago";
+    }
+
+    private Result deleteScript(JSONObject in) {
+        String name = Scripts.checkName(in.optString("name", ""));
+        if (!scripts.delete(name)) return err("No saved script called \"" + name + "\".");
+        Log.add("Deleted script \"" + name + "\".");
+        return ok("Deleted script \"" + name + "\".");
+    }
+
+    /**
+     * Start a saved script on its own thread and wait up to wait seconds (default 70, max 80, so it fits
+     * a tunnel's time limit) for the result. If it is still running, check=true waits again.
+     */
+    private Result runScript(JSONObject in) throws Exception {
+        double wait = Math.min(80, Math.max(0, in.optDouble("wait", 70)));
+        Thread running = scriptThread;
+        if (in.optBoolean("check", false)) {
+            if (running == null && scriptResult == null) return err("No saved script has been started.");
+            return awaitScript(wait);
+        }
+        if (running != null && running.isAlive())
+            return err("The saved script \"" + scriptName + "\" is still running (step " + stepNow + " of " + stepTotal
+                    + "). Call run_script check=true for its result.");
+        final String name = Scripts.checkName(in.optString("name", ""));
+        JSONObject s = scripts.load(name);
+        if (s == null) {
+            List<String> all = scripts.names();
+            return err("No saved script called \"" + name + "\". " + (all.isEmpty() ? "None are saved yet."
+                    : "Saved: " + android.text.TextUtils.join(", ", all) + "."));
+        }
+        java.util.Set<String> missing = new java.util.LinkedHashSet<>();
+        final JSONArray steps = (JSONArray) Scripts.fill(s.getJSONArray("steps"), in.optJSONObject("vars"), missing);
+        if (!missing.isEmpty())
+            return err("Script \"" + name + "\" needs vars: " + android.text.TextUtils.join(", ", missing)
+                    + ", e.g. vars={\"" + missing.iterator().next() + "\": \"...\"}. Nothing was run.");
+        if (svc.panel.paused()) {
+            // Like any other command: hold for Resume, then report Paused so the caller tries again.
+            if (!svc.panel.awaitResume(PAUSE_HOLD_MS)) return new Result(PAUSED, null, true);
+        }
+        final StepOpts o = new StepOpts();
+        JSONArray d = in.has("dismiss") ? in.getJSONArray("dismiss") : s.optJSONArray("dismiss");
+        o.dismiss = dismissList(d);
+        o.keepGoing = in.optBoolean("keep_going", s.optBoolean("keep_going", false));
+        o.inApp = in.optString("in_app", s.optString("app", "")).trim();
+        o.background = true;
+        final boolean observe = in.optBoolean("observe", true);
+        final JSONObject saved = s;
+        scriptName = name;
+        scriptCancel = false;
+        scriptResult = null;
+        stepNow = 0;
+        stepTotal = steps.length();
+        svc.panel.setTask("Script: " + name);
+        svc.panel.setPlan(new ArrayList<String>());
+        Log.add("Running script \"" + name + "\" (" + steps.length() + " steps).");
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                Result res;
+                try {
+                    Steps r = runSteps(steps, o);
+                    res = finish(r, "Script \"" + name + "\":", observe);
+                    JSONObject last = new JSONObject();
+                    last.put("at", System.currentTimeMillis());
+                    last.put("ok", r.failed == 0);
+                    last.put("ms", r.ms);
+                    saved.put("last_run", last);
+                    try { scripts.save(saved); } catch (Exception ignored) { }
+                    Log.add("Script \"" + name + "\" " + (r.failed == 0 ? "passed" : "failed") + " in " + r.ms + " ms.");
+                } catch (Exception e) {
+                    res = err("Script \"" + name + "\" failed: " + e);
+                }
+                svc.panel.setTask("");
+                synchronized (scriptDone) {
+                    scriptResult = res;
+                    scriptDone.notifyAll();
+                }
+            }
+        }, "script-" + name);
+        scriptThread = t;
+        t.start();
+        return awaitScript(wait);
+    }
+
+    private Result awaitScript(double waitSec) {
+        long end = SystemClock.uptimeMillis() + (long) (waitSec * 1000);
+        synchronized (scriptDone) {
+            while (scriptResult == null) {
+                long left = end - SystemClock.uptimeMillis();
+                if (left <= 0) break;
+                try { scriptDone.wait(left); } catch (InterruptedException e) { break; }
+            }
+            if (scriptResult != null) return scriptResult;
+        }
+        return ok("Still running: script \"" + scriptName + "\", step " + stepNow + " of " + stepTotal
+                + (stepTitle.isEmpty() ? "" : " (" + stepTitle + ")") + ". Call run_script check=true to keep waiting.");
+    }
+
+    /**
+     * Before tapping or typing by text: wait up to wait seconds (default 2, max 30) for the target to be on
+     * screen, so a step right after a screen change doesn't fail while it loads. Returns the ms waited.
+     */
+    private long awaitTarget(String text, String rid, boolean exact, JSONObject in) {
+        text = text == null ? "" : text.trim();
+        rid = rid == null ? "" : rid.trim();
+        if (text.isEmpty() && rid.isEmpty()) return 0;
+        long t0 = SystemClock.uptimeMillis();
+        long end = t0 + (long) (Math.min(30, Math.max(0, in.optDouble("wait", 2))) * 1000);
+        while (!present(text, rid, exact, null)) {
+            long left = end - SystemClock.uptimeMillis();
+            if (left <= 0) break;
+            PilotService.sleep(Math.min(250, left));
+        }
+        return SystemClock.uptimeMillis() - t0;
+    }
+
+    private static PilotService.Outcome waitedNote(PilotService.Outcome o, long waited) {
+        if (waited < 300) return o;
+        String note = o.ok ? " (waited " + waited + " ms for it to appear)" : " (waited " + waited + " ms)";
+        return o.ok ? PilotService.Outcome.ok(o.msg + note) : PilotService.Outcome.fail(o.msg + note);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -581,6 +1008,7 @@ public final class DeviceTools {
             if (e.node == null) return err("[" + in.getInt("id") + "] is a grid cell; it has no text.");
             n = e.node;
         } else {
+            awaitTarget(in.optString("text", ""), in.optString("res_id", ""), false, in);
             List<android.view.accessibility.AccessibilityNodeInfo> f =
                     svc.findNodes(in.optString("text", ""), in.optString("res_id", ""), false);
             if (f.isEmpty()) return err("Nothing matching that is on screen.");

@@ -187,6 +187,7 @@ final class StatusPanel {
     /** Stop everything: the on-phone agent, relay and bridge; clears pause and the queue. */
     void stopAll(String why) {
         Log.add(why);
+        svc.tools.cancelScript();
         setPaused(false);
         svc.agent.stop();
         svc.relay.stop();

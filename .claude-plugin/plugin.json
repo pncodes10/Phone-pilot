@@ -1,6 +1,6 @@
 {
   "name": "phone-pilot",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Drive and test apps on your Android phone through the Phone Pilot app: an MCP server with the phone's tools, plus a skill with tips for testing apps fast.",
   "author": { "name": "pncodes10", "url": "https://github.com/pncodes10" },
   "homepage": "https://github.com/pncodes10/Phone-pilot",

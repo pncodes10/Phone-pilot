@@ -187,6 +187,14 @@ def send(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     if name == "install_apk" and isinstance(args, dict):
         return install(pairing, args, timeout)
     fn = call_bridge if pairing.strip().startswith("bridge:") else call
+    if name == "run_script" and isinstance(args, dict):
+        # A saved script runs on the phone; each call waits up to ~70 s, so keep asking until it's done.
+        res = fn(pairing, name, args, max(timeout, 100))
+        deadline = time.time() + float(os.environ.get("PHONE_SCRIPT_WAIT", "1800"))
+        while result_text(res).startswith("Still running") and time.time() < deadline:
+            print("[" + result_text(res).split(". Call")[0] + "]", file=sys.stderr)
+            res = fn(pairing, "run_script", {"check": True, "observe": args.get("observe", True)}, 100)
+        return res
     return fn(pairing, name, args, timeout)
 
 
@@ -256,11 +264,13 @@ MAIN_PARAM = {
     "type_text": ("text", True), "launch_app": ("app", True), "open_url": ("url", True),
     "scroll": ("direction", True), "press_button": ("button", True), "wait": ("seconds", False),
     "wait_for": ("text", True), "scroll_to": ("text", True), "wait_gone": ("text", True), "list_apps": ("filter", True),
-    "install_apk": ("source", True),
+    "install_apk": ("source", True), "run_script": ("name", True), "delete_script": ("name", True),
+    "list_scripts": ("filter", True),
 }
 # Tools whose bare values fill several parameters in order: "tap 540 1820".
 POSITIONAL = {"tap": ("x", "y"), "long_press": ("x", "y"), "swipe": ("x1", "y1", "x2", "y2")}
-TEXT_KEYS = {"message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels"}
+TEXT_KEYS = {"message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels",
+             "name", "into", "description"}
 
 
 def _value(key: str, raw: str):
@@ -488,12 +498,14 @@ def plan_step(step, app: str | None, default_timeout: float, base_dir: str = "")
         return label, [("long_press", {"x": x, "y": y})]
     if kind == "type":
         args = _arg(value, "text")
-        calls = []
-        into = args.pop("into", None)
-        if into is not None:
-            calls.append(("tap_text", {"text": str(into)}))
-        calls.append(("type_text", args))
-        return label, calls
+        if "into" in args:
+            args["into"] = str(args["into"])   # the phone finds the field by its hint or label (0.14+)
+        return label, [("type_text", args)]
+    if kind == "stop_if":
+        args = _arg(value, "text")
+        if "id" in args and "res_id" not in args:
+            args["res_id"] = args.pop("id")
+        return label, [("stop_if", args)]
     if kind in ("assert_visible", "wait_for", "assert_text"):
         args = _arg(value, "text")
         if "id" in args and "res_id" not in args:
@@ -554,6 +566,8 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
     script = load_script(path)
     app = script.get("app")
     default_timeout = float(script.get("timeout", 3))
+    dismiss = [str(x) for x in (script.get("dismiss") or [])]   # popups to close before each step
+    keep_going = keep_going or bool(script.get("keep_going"))
     steps = script["steps"]
     base = os.path.splitext(os.path.basename(path))[0]
     out_dir = out_dir or os.path.dirname(os.path.abspath(path))
@@ -570,7 +584,7 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
         send(pairing, "status", {"text": str(title)[:40], "steps": labels}, timeout)
     except (SystemExit, OSError, ValueError):
         pass
-    passed = failed = 0
+    passed = failed = optional_skips = 0
     t_all = time.time()
     for n, step in enumerate(steps, 1):
         t0 = time.time()
@@ -582,10 +596,24 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
             if not keep_going:
                 break
             continue
-        ok, detail = True, ""
+        ok, detail, skipped, stop = True, "", False, False
         for tool, args in calls:
             args = {**args, "observe": False, "_step": n}
-            res = send_unpaused(pairing, tool, args, timeout)
+            optional = bool(args.pop("optional", False))
+            if tool == "stop_if":
+                probe = {k: v for k, v in args.items() if k in ("text", "res_id", "exact")}
+                res = send_unpaused(pairing, "wait_for", {**probe, "timeout": 0, "observe": False}, timeout)
+                if not res.get("is_error"):
+                    stop, detail = True, "on screen: stopping here"
+                break
+            if dismiss:
+                res = send_unpaused(pairing, "batch", {"steps": [{"name": tool, "input": args}], "dismiss": dismiss,
+                                                       "observe": False}, timeout)
+            else:
+                res = send_unpaused(pairing, tool, args, timeout)
+            if optional and res.get("is_error"):
+                skipped, detail = True, "skipped (optional): " + (result_text(res).strip().splitlines() or ["failed"])[0]
+                break
             text = result_text(res).strip()
             if tool == "screenshot" and not res.get("is_error"):
                 shot = save_image(res, os.path.join(out_dir, f"{base}-step{n}.jpg"))
@@ -599,10 +627,17 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
             if not detail and tool in ("wait_for", "wait_gone", "install_apk"):
                 detail = text.splitlines()[0] if text else ""
         ms = int((time.time() - t0) * 1000)
-        line = f"  {'PASS' if ok else 'FAIL'}  {n:>3}  {label[:60]:<60} {ms:>6} ms"
+        word = "STOP" if stop else "SKIP" if skipped else "PASS" if ok else "FAIL"
+        line = f"  {word}  {n:>3}  {label[:60]:<60} {ms:>6} ms"
         print(line + (f"  {detail}" if detail else ""))
         if ok:
-            passed += 1
+            if skipped:
+                optional_skips += 1
+            else:
+                passed += 1
+            if stop:
+                print(f"STOPPED at step {n} (stop_if)")
+                break
             continue
         failed += 1
         try:
@@ -621,10 +656,42 @@ def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, t
         send(pairing, "status", {"text": "", "steps": []}, timeout)
     except (SystemExit, OSError, ValueError):
         pass
-    skipped = len(steps) - passed - failed
+    not_run = len(steps) - passed - failed - optional_skips
     print(f"{'PASSED' if failed == 0 else 'FAILED'}: {passed} passed, {failed} failed"
-          + (f", {skipped} skipped" if skipped else "") + f" in {time.time() - t_all:.1f} s")
+          + (f", {optional_skips} skipped (optional)" if optional_skips else "")
+          + (f", {not_run} not run" if not_run else "") + f" in {time.time() - t_all:.1f} s")
     return 0 if failed == 0 else 1
+
+
+def script_steps(script: dict, base_dir: str) -> list:
+    """A test script's steps as [{"name", "input"}] for the phone (save_script)."""
+    app = script.get("app")
+    default_timeout = float(script.get("timeout", 3))
+    out = []
+    for n, step in enumerate(script["steps"], 1):
+        _, calls = plan_step(step, app, default_timeout, base_dir)
+        for tool, args in calls:
+            if tool == "screenshot":
+                print(f"  note: step {n} (screenshot) is left out; take screenshots from your side", file=sys.stderr)
+                continue
+            if tool == "install_apk" and not str(args.get("source", "")).startswith(("http://", "https://")):
+                raise SystemExit(f"Step {n} installs a local file; a saved script can only install from a link.")
+            if tool == "install_apk":
+                args = {**args, "url": args.pop("source")}
+            out.append({"name": tool, "input": args})
+    return out
+
+
+def save_to_phone(pairing: str, path: str, name: str | None, timeout: float) -> int:
+    script = load_script(path)
+    steps = script_steps(script, os.path.dirname(os.path.abspath(path)))
+    name = name or re.sub(r"[^A-Za-z0-9_.-]+", "-", os.path.splitext(os.path.basename(path))[0]).strip("-.")[:60]
+    args = {"name": name, "steps": steps, "description": str(script.get("name") or script.get("description") or ""),
+            "app": str(script.get("app") or ""), "dismiss": [str(x) for x in (script.get("dismiss") or [])],
+            "keep_going": bool(script.get("keep_going"))}
+    res = send(pairing, "save_script", args, timeout)
+    print(result_text(res))
+    return 1 if res.get("is_error") else 0
 
 
 # ---------------------------------------------------------------------------- main
@@ -635,6 +702,20 @@ def main() -> None:
     # The pairing may be left out when PHONE_PAIRING is set: "phonectl.py get_screen".
     if argv and not argv[0].startswith("-") and not looks_like_pairing(argv[0]):
         argv = ["-"] + argv
+
+    if len(argv) >= 2 and argv[1] == "save":
+        ap = argparse.ArgumentParser(prog="phonectl.py [PAIRING] save",
+                                     description="Save a test script on the phone, to run later with run_script NAME.")
+        ap.add_argument("pairing")
+        ap.add_argument("cmd")
+        ap.add_argument("script", help="test script (YAML)")
+        ap.add_argument("--name", help="name on the phone (default: the file name)")
+        ap.add_argument("--timeout", type=float, default=60)
+        a = ap.parse_args(argv)
+        pairing = env_pairing if a.pairing == "-" else a.pairing
+        if not pairing:
+            raise SystemExit("No pairing: pass it first or set PHONE_PAIRING.")
+        sys.exit(save_to_phone(pairing, a.script, a.name, a.timeout))
 
     if len(argv) >= 2 and argv[1] == "run":
         ap = argparse.ArgumentParser(prog="phonectl.py [PAIRING] run",
@@ -657,12 +738,18 @@ def main() -> None:
     ap.add_argument("pairing", help='pairing text from the app, or "-" (or nothing) to read PHONE_PAIRING')
     ap.add_argument("tool", help="get_screen, tap_id, tap_text, type_text, wait_for, wait_gone, screenshot, tap, "
                                  "swipe, scroll, press_button, list_apps, launch_app, open_url, long_press, "
-                                 "wait, install_apk FILE_OR_URL, batch, or 'run SCRIPT'. Join several "
+                                 "wait, install_apk FILE_OR_URL, batch, save_script, run_script NAME, list_scripts, "
+                                 "delete_script NAME, 'run SCRIPT.yaml' or 'save SCRIPT.yaml'. Join several "
                                  "commands with a lone + to send them as one batch: "
                                  "tap_text Edit + type_text x + tap_text Save")
     ap.add_argument("input", nargs="*", help="tool arguments as JSON, or key=value pairs")
     ap.add_argument("--out", default="screenshot.jpg", help="where to save a screenshot")
     ap.add_argument("--timeout", type=float, default=90)
+    ap.add_argument("--dismiss", help='with + chains or batch: popups to close before each step, e.g. "Not now,Skip"')
+    ap.add_argument("--keep-going", action="store_true", help="with + chains or batch: run every step even after a failure")
+    ap.add_argument("--save-as", metavar="NAME", help="save the command (or + chain) on the phone as a script instead "
+                                                      "of running it; run it later with run_script NAME")
+    ap.add_argument("--description", default="", help="with --save-as: what the script does and where it ends")
     ap.add_argument("--screen", action="store_true",
                     help="after the action, also return the new screen (actions do this by default from 0.7)")
     a = ap.parse_args(argv)
@@ -696,6 +783,21 @@ def main() -> None:
     # "batch" takes a list of [name, input] pairs (or {"name","input"} objects).
     if tool == "batch" and isinstance(args, list):
         args = {"steps": [{"name": s[0], "input": s[1] if len(s) > 1 else {}} if isinstance(s, list) else s for s in args]}
+    if a.save_as:
+        steps = args["steps"] if tool == "batch" else [{"name": tool, "input": args}]
+        save = {"name": a.save_as, "steps": steps, "description": a.description}
+        if a.dismiss:
+            save["dismiss"] = [x.strip() for x in a.dismiss.split(",") if x.strip()]
+        if a.keep_going:
+            save["keep_going"] = True
+        if os.environ.get("PHONE_APP"):
+            save["app"] = os.environ["PHONE_APP"]
+        tool, args = "save_script", save
+    elif tool == "batch" and isinstance(args, dict):
+        if a.dismiss:
+            args["dismiss"] = [x.strip() for x in a.dismiss.split(",") if x.strip()]
+        if a.keep_going:
+            args["keep_going"] = True
     if a.screen and tool != "get_screen":
         if tool != "batch":
             args = {"steps": [{"name": tool, "input": args}]}
@@ -703,7 +805,7 @@ def main() -> None:
         args["screen"] = True
     # PHONE_APP=com.example.app (comma-separated for pickers) guards every action: the phone refuses
     # to tap or type when another app is in front, e.g. the user opened their chat.
-    if os.environ.get("PHONE_APP") and isinstance(args, dict) and "in_app" not in args:
+    if os.environ.get("PHONE_APP") and isinstance(args, dict) and "in_app" not in args and not tool.endswith("_script"):
         args["in_app"] = os.environ["PHONE_APP"]
     res = send(pairing, tool, args, a.timeout)
     if tool == "batch" and res.get("is_error") and "Unknown tool batch" in json.dumps(res):

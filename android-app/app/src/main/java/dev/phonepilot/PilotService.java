@@ -784,6 +784,33 @@ public class PilotService extends AccessibilityService {
             target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         }
         if (target == null) return Outcome.fail("No text field is focused. Tap a field first or pass its number.");
+        return typeNode(target, text, submit, append);
+    }
+
+    /**
+     * Type into the field found by its text, hint or description (into) and/or resource id. A matching
+     * item that isn't itself a field (e.g. a label or a search icon) is tapped first, then the focused
+     * field is used.
+     */
+    public Outcome typeInto(String text, String into, String resId, boolean submit, boolean append) {
+        List<AccessibilityNodeInfo> found = findNodes(into, resId, false);
+        String what = ((into == null || into.isEmpty() ? "" : "\"" + into + "\"")
+                + (resId == null || resId.isEmpty() ? "" : " (id=" + resId + ")")).trim();
+        if (found.isEmpty()) return Outcome.fail("No field matching " + what + " is on screen. Nothing was typed.");
+        for (AccessibilityNodeInfo n : found) if (n.isEditable()) return typeNode(n, text, submit, append);
+        for (AccessibilityNodeInfo n : found) {          // an editable child, e.g. a wrapper with the hint
+            AccessibilityNodeInfo f = n.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (f != null && f.isEditable()) return typeNode(f, text, submit, append);
+        }
+        Outcome c = clickNode(found.get(0), what);
+        if (!c.ok) return c;
+        waitForIdle(200, 300, 1500);
+        AccessibilityNodeInfo f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (f == null || !f.isEditable()) return Outcome.fail("Tapped " + what + " but no text field took focus. Nothing was typed.");
+        return typeNode(f, text, submit, append);
+    }
+
+    private Outcome typeNode(AccessibilityNodeInfo target, String text, boolean submit, boolean append) {
         if (!target.isFocused()) target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         String value = text;
         if (append && target.getText() != null && !target.isShowingHintText()) value = target.getText() + text;

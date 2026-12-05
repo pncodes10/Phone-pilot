@@ -7,7 +7,7 @@ description: "Drive the user's Android phone through the Phone Pilot app (Wi-Fi 
 
 Phone Pilot is an Accessibility Service app on the user's Android phone. Its Wi-Fi bridge (port 8765, Bearer token) is reached on the same Wi-Fi, or from anywhere through a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl`, about 0.6-2 s per round trip; join several commands with `+` to send them in one round trip (section 3).
 
-Source and app: https://github.com/pncodes10/Phone-pilot (`PhonePilot.apk` in the repo root and in its releases). This skill is written for **Phone Pilot 0.13+**; with an older app newer tools answer "Unknown tool": ask the user to install the current `PhonePilot.apk`.
+Source and app: https://github.com/pncodes10/Phone-pilot (`PhonePilot.apk` in the repo root and in its releases). This skill is written for **Phone Pilot 0.14+**; with an older app newer tools answer "Unknown tool": ask the user to install the current `PhonePilot.apk`.
 
 **Getting `phonectl`:** `pip install phone-pilot-mcp` installs it as a command. Without that, use `phonectl.py` from a checkout of the repo (`git clone https://github.com/pncodes10/Phone-pilot`, or find an existing one with `ls -d /home/user/*/phonectl.py`) and set `C="timeout 100 python3 /path/to/phonectl.py"` instead of `C="timeout 100 phonectl"` below.
 
@@ -50,8 +50,9 @@ C="timeout 100 phonectl"
 $C status "Notes: add a note"                 # task line on the phone
 $C launch_app com.example.notes               # returns the screen, numbered
 # one round trip for the whole sequence: join commands with a lone +
-$C tap_text "New note" + type_text text="Shopping" res_id=title + tap_text Save + wait_for text="Shopping" timeout=5
+$C tap_text "New note" + type_text text="Shopping" into=Title + tap_text Save + wait_for text="Shopping" timeout=5
 $C ask_user "Please sign in, then tap Done" wait=80   # ring the person when blocked
+$C list_scripts                               # flows saved on the phone earlier (section 3b)
 ```
 
 ## 2. Reading the screen
@@ -80,8 +81,8 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 |---|---|
 | `get_screen` | Numbered screen list (above) |
 | `tap_id 5` | Tap item 5 of the latest screen. **Refuses** (nothing tapped, new screen returned) if the item moved or changed since it was numbered. |
-| `tap_text "Save"` / `tap_text text=Save exact=true` / `tap_text res_id=save_btn` | Tap the best visible match: exact text first, then clickable. Matches text, description and hint, **in every window, including other apps and the nav bar** (e.g. `"Back"` exact matches the system Back key). |
-| `type_text text="Box A" id=6` | Type into item 6 (replaces its text; `append=true` keeps it, `submit=true` presses Enter). Without `id`, types into the focused field. |
+| `tap_text "Save"` / `tap_text text=Save exact=true` / `tap_text res_id=save_btn` | Tap the best visible match: exact text first, then clickable. Matches text, description and hint, **in every window, including other apps and the nav bar** (e.g. `"Back"` exact matches the system Back key). Waits up to 2 s for it to appear (`wait=5` for slow screens, `wait=0` not at all). |
+| `type_text text="Box A" into=Title` / `res_id=title` / `id=6` | Type into the field with that hint or label (or resource id, or item number); replaces its text (`append=true` keeps it, `submit=true` presses Enter). `into`/`res_id` wait up to 2 s for the field. Without any of them, types into the focused field. |
 | `wait_for text="Saved" timeout=5` | Poll every 300 ms until the text is on screen; an error on timeout. Reports how long it took. |
 | `wait_for text="Run" exact=true enabled=true timeout=60` | Wait **on the phone** for a button to come back after the app's work (no polling over the tunnel). `enabled=false` waits for it to grey out. |
 | `wait_gone text="Loading" timeout=10` | Same as `wait_for`, until the text disappears. |
@@ -98,7 +99,8 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 | `list_apps "storage"` | Find an app's package from its name: prints `Storage Planner  (com.example.storage)`, one app per line. `launch_app` also takes the plain name. |
 | `install_apk app-debug.apk` / `install_apk build.zip` / `install_apk https://.../app.apk` | **Install a build** (Phone Pilot 0.11+). A local file is sent over the bridge first (up to 500 MB; about 100 MB through a quick tunnel); a link is downloaded by the phone. A `.zip` is opened and the APK inside installed (base + split APKs together); `apk=release` picks one when it holds several. It errors with `No APK file found` and the zip's contents when there is none. Phone Pilot taps Install in Android's dialog itself and prints `Installed <package> <version>` or `Updated <old> -> <new>`. `phonectl` keeps waiting through long downloads. |
 | `open_url`, `wait seconds=1` | Misc. Prefer `wait_for` over fixed `wait`. |
-| `tap_text Edit + type_text x + tap_text Save` | **Batch**: any commands joined with a lone `+` run on the phone in one round trip, stop at the first error, and return one screen at the end (section "Batch by default"). JSON form: `batch '[["tap_id",{"id":5}],["type_text",{"text":"hi"}]]'` |
+| `tap_text Edit + type_text x + tap_text Save` | **Batch**: any commands joined with a lone `+` run on the phone in one round trip and return one screen at the end, with each step's result and time (section "Batch by default"). JSON form: `batch '[["tap_id",{"id":5}],["type_text",{"text":"hi"}]]'` |
+| `run_script open-editor` / `list_scripts` / `--save-as NAME` | **Saved scripts** on the phone: run a saved flow by name in one call (section 3b). |
 
 **The phone shows what you are doing.** Every command updates a small strip at the top left of the phone ("Claude: Tapping \"Save\"…", then ✓ or ✗) with Pause and Stop buttons. Tapping it expands a panel with the last 5 actions, the current one and what is next. Your taps pass through it, it hides itself on system screens (file picker, permission and install dialogs) and after 60 s without commands, and `get_screen` never lists it. Stop ends the bridge: if commands suddenly fail to connect, the user may have pressed it.
 
@@ -118,12 +120,40 @@ $C tap_text Settings + tap_text "Dark mode" + press_button back + wait_for text=
 
 - **Plan the sequence from the screen you have.** After reading a screen, write out every step you can already predict (open a menu, fill a form, save, check the result) and send them as one `+` chain, usually 2-6 steps. One reply tells you whether all of it worked.
 - **End the batch with a check**: `wait_for text=... timeout=5` (or `wait_gone`) as the last step proves the sequence landed, so you don't need a separate look.
-- **It stops at the first error** and tells you which step failed (`3. tap_text: error: ...`), with the screen at that point. Fix that one step and send the rest again; nothing after it ran.
-- **Inside a batch, target by text** (`tap_text`, `type_text ... res_id=`, `wait_for`). Screens change between steps, so `tap_id` numbers are only safe for the first step(s), before anything navigates. If a step's target only becomes known after seeing the next screen, end the batch there.
+- **It stops at the first error** and tells you which step failed (`3. tap_text: FAILED: ...`), with the screen at that point. Fix that one step and send the rest again; nothing after it ran.
+- **Don't add waits between steps.** Tap and type steps already wait up to 2 s for their target while the next screen loads. Add `wait=6` to a step only after a slow load (network, big list).
+- **A popup that may or may not show:** make its step optional, e.g. `+ tap_text "Not now" optional=true +`. If it isn't there the step is skipped (`skipped (optional)`) and the batch carries on.
+- **Popups that can show up anywhere** ("Rate this app", "What's new", tooltips): `--dismiss "Not now,Skip,Got it"` closes any of them before each step. It only taps those exact labels and refuses ones that allow, pay, install, delete, send, accept or sign in; handle those yourself or `ask_user`.
+- **A screen that changes the plan:** `+ stop_if text="Sign in" +` ends the batch there, as a success, when that text is on screen (e.g. the app logged out). Read the screen and decide.
+- **Checklists:** `--keep-going` runs every step even after a failure and lists all failures, e.g. "check these 6 labels exist" (`wait_for` steps).
+- Each step reports its time (`[840 ms]`), so timing runs can be batched too.
+- **Inside a batch, target by text** (`tap_text`, `type_text ... into=`, `wait_for`). Screens change between steps, so `tap_id` numbers are only safe for the first step(s), before anything navigates. If a step's target only becomes known after seeing the next screen, end the batch there.
 - `observe=false` on the last step skips the closing screen (you get one line per step).
 - **Keep the waits short**: the whole batch must finish in about 80 s, the tunnel's limit. Put long waits (`install_apk`, `wait_for ... timeout=60`) in their own call.
-- **Only break the batch** when the next step depends on what appears (a result you must read, a dialog that may or may not show, an unknown list). That is where you think; everything else goes in one go.
+- **Only break the batch** when the next step depends on what appears (a result you must read, an unknown list, a choice). That is where you think; everything else goes in one go.
 - Add `status "Task" steps='[...]'` first for longer flows, so the user sees what's coming.
+
+### 3b. Saved scripts: save any flow you'll repeat
+
+The phone can keep named scripts (lists of steps) and run one by name in a single call. The steps run on the phone, so a saved flow costs one short command instead of re-sending (and re-thinking) every step.
+
+**Save one on your own initiative, without being asked, whenever you will do the same steps again.** The usual case: you are developing a feature and after every build you open the app and tap through to the screen you're working on (open the app, tap the tab, open the item, go to the editor). Do it by hand once; as soon as it works, save it; from then on each check starts with `run_script NAME`. Also save login-free setup flows, "reset to a known screen" flows and the checks you repeat every round. Don't save one-off exploration.
+
+```bash
+$C list_scripts                               # at the start: maybe the flow is already saved
+# The chain you just ran successfully, saved under a name instead of run (add --save-as to the same line):
+$C launch_app com.example.notes + tap_text Notes + tap_text "Shopping" + tap_text Edit + wait_for text="Title" \
+   --save-as open-editor --description "Notes: opens the Shopping note in the editor" --dismiss "Not now,Got it"
+$C run_script open-editor                     # every later round: one call, then test the new feature
+```
+
+- **Make it robust before saving**: target by text, add `optional=true` to popups that may not show, `--dismiss` for random popups, and end with a `wait_for` that proves you arrived. A flaky script wastes every later round.
+- **Variables:** write `${name}` in any value and pass values when running: save `type_text text="${title}" into=Title + tap_text Save`, then `$C run_script add-note vars='{"title":"Shopping"}'`. `list_scripts` shows which vars a script needs.
+- **Names and descriptions**: a short name (`open-editor`, `login-test-user`, `reset-cart`) and a description that says what it does and **where it ends**, so the next agent can pick it from `list_scripts`. `list_scripts steps=true` shows the steps.
+- **When the app changes** and a script fails at a step (it says which one), fix that step and save it again under the same name (saving replaces it). `delete_script NAME` removes one.
+- `run_script` answers with every step's result and time, then the screen. Long scripts keep running on the phone: `phonectl` (and the MCP server) wait for them; with raw calls, `run_script check=true` gets the result. While a script runs, other actions are refused; screen reads still work.
+- A YAML test (section 4) can go on the phone too: `phonectl save test.yaml` (name = file name; `--name` to change), then `run_script test`.
+- With MCP tools, the same: `save_script {name, description, steps:[{"name":...,"input":{...}}], dismiss}` and `run_script {name, vars}`.
 
 ### Go fast
 
@@ -163,9 +193,9 @@ steps:
   - assert_visible: "Shopping"
 ```
 
-Steps: `launch`, `tap: "text"` / `tap: {text, id, exact}` / `tap: [x, y]`, `tap_id: 5`, `type: "text"` / `type: {text, into, submit}`, `assert_visible`, `assert_gone`, `wait_for`, `wait_gone`, `back`, `home`, `press: back`, `scroll: down`, `swipe: [x1, y1, x2, y2]`, `long_press: [x, y]`, `wait: 1.5`, `open_url`, `screenshot`, `install: path-or-url`.
+Steps: `launch`, `tap: "text"` / `tap: {text, id, exact}` / `tap: [x, y]`, `tap_id: 5`, `type: "text"` / `type: {text, into, submit}`, `assert_visible`, `assert_gone`, `wait_for`, `wait_gone`, `back`, `home`, `press: back`, `scroll: down`, `swipe: [x1, y1, x2, y2]`, `long_press: [x, y]`, `wait: 1.5`, `open_url`, `screenshot`, `install: path-or-url`, `stop_if: "Sign in"` (ends the run there, as a pass). Any tap or type step takes `optional: true` (`tap: {text: "Not now", optional: true}`: skipped if it fails). Top-level `dismiss: ["Not now", "Got it"]` closes those popups before every step; `keep_going: true` is the same as `--keep-going`.
 
-Write a script whenever a flow will be repeated (regression checks, before/after comparisons). Use plain commands for exploring a new screen.
+Write a script whenever a flow will be repeated (regression checks, before/after comparisons). Use plain commands for exploring a new screen. A YAML file lives on your side and leaves a record in the repo; `phonectl save test.yaml` also puts it on the phone, so any later agent can `run_script test` without the file.
 
 ## 5. Timing and performance checks
 
@@ -241,6 +271,33 @@ $C status ""
 ```
 
 Report: a table of step times (say which part was the app's own work: the job's time also appears in its log), the result lines from the log, the log file, and anything odd (e.g. the app picked a different file than expected).
+
+### Scenario C: developing a feature, checking it after every build
+
+The user: "I'm adding a word count under the note editor. After each change, install the build and check it."
+
+First round: get to the screen once, then save the way there.
+
+```bash
+export PHONE_PAIRING=... PHONE_APP=com.example.notes
+C="timeout 100 phonectl"
+$C list_scripts notes                                    # anything saved for this app already?
+$C install_apk app/build/outputs/apk/debug/app-debug.apk
+$C launch_app com.example.notes + tap_text "Shopping" + tap_text Edit | head -30
+# It worked: save exactly that path, made robust, so later rounds skip the navigation.
+$C launch_app com.example.notes + tap_text "What's new" optional=true + tap_text "Shopping" + tap_text Edit \
+   + wait_for text="Title" --save-as notes-open-editor --description "Notes: opens the Shopping note in the editor"
+```
+
+Every later round needs no navigation thinking (`run_script` is its own call; it can't be part of a `+` chain):
+
+```bash
+$C install_apk app/build/outputs/apk/debug/app-debug.apk
+$C run_script notes-open-editor observe=false
+$C type_text text="one two three" into=Body + wait_for text="3 words" timeout=3 | head -30
+```
+
+If `run_script` fails at a step after a UI change (e.g. "Edit" became a pencil icon), fix that step, check it once by hand, and save the script again under the same name. Report: what you checked each round and the script name, so the user (or the next agent) can reuse it.
 
 ## 7. Known pitfalls
 

@@ -17,7 +17,8 @@ the phone refuse taps and typing while another app is in front.
 
 The tool list comes from the phone, so it always matches the app version. This server adds:
   - set_pairing: switch to a new address or code without restarting (quick tunnels change often)
-  - run_script:  run a YAML test script (see README) and get the PASS/FAIL table
+  - run_test_file:  run a YAML test script from this computer and get the PASS/FAIL table
+  - save_test_file: save a YAML test script on the phone, to run later with run_script NAME
   - install_apk takes a path on this computer as well as a link: the file is sent to the phone first
 While the user has paused Phone Pilot from its status strip, calls wait for Resume instead of failing.
 
@@ -38,7 +39,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import phonectl  # noqa: E402
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 TIMEOUT = float(os.environ.get("PHONE_TIMEOUT", "90"))
 PAUSE_WAIT = float(os.environ.get("PHONE_PAUSE_WAIT", "600"))
@@ -46,7 +47,10 @@ PAUSE_WAIT = float(os.environ.get("PHONE_PAUSE_WAIT", "600"))
 INSTRUCTIONS = (
     "These tools control a real Android phone through the Phone Pilot app. Every action returns the "
     "new screen as a numbered list, so you rarely need get_screen after an action. When you can "
-    "already predict the next few steps, send them together with batch and end with wait_for. Tap by "
+    "already predict the next few steps, send them together with batch and end with wait_for. At the start, "
+    "call list_scripts: if a saved script already does what you need (e.g. open the app and go to a screen), "
+    "run it with run_script. When you will repeat a flow (after every build, every test round), save it once "
+    "with save_script and run it by name from then on. Tap by "
     "visible text (tap_text) or by number from the latest screen (tap_id). If the user is needed (a "
     "picker, sign-in, unlock), use ask_user. Never type passwords or PINs, sign in, send messages or "
     "make purchases for the user. If a call says the phone can't be reached, ask the user for the "
@@ -64,7 +68,16 @@ LOCAL_TOOLS = [
             "required": ["pairing"]},
     },
     {
-        "name": "run_script",
+        "name": "save_test_file",
+        "description": "Save a YAML test script from this computer on the phone as a saved script, so it can "
+                       "later run in one call with run_script NAME (no file needed).",
+        "input_schema": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "Path of the .yaml script on this computer"},
+            "name": {"type": "string", "description": "Name on the phone (default: the file name)"}},
+            "required": ["path"]},
+    },
+    {
+        "name": "run_test_file",
         "description": "Run a replayable YAML test script on the phone (steps such as launch, tap, type, "
                        "assert_visible; see the Phone Pilot README) and return the PASS/FAIL table with the "
                        "time of each step. Stops at the first failure unless keep_going is true; a failing "
@@ -174,7 +187,15 @@ def call_tool(name: str, args: dict) -> dict:
             out = to_mcp(res)
             out["content"].insert(0, {"type": "text", "text": "Connected."})
             return out
-        if name == "run_script":
+        if name == "save_test_file":
+            path = os.path.expanduser(str(args.get("path", "")))
+            if not os.path.isfile(path):
+                return text_result(f"No such script: {path}", True)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = phonectl.save_to_phone(phone.need(), path, args.get("name") or None, TIMEOUT)
+            return text_result(buf.getvalue(), code != 0)
+        if name == "run_test_file":
             path = os.path.expanduser(str(args.get("path", "")))
             if not os.path.isfile(path):
                 return text_result(f"No such script: {path}", True)
@@ -185,7 +206,8 @@ def call_tool(name: str, args: dict) -> dict:
         pairing = phone.need()
         guard = os.environ.get("PHONE_APP", "").strip()
         if guard and name not in ("get_screen", "screenshot", "status", "ask_user", "list_apps", "launch_app",
-                                  "get_text", "wait", "install_apk") and "in_app" not in args:
+                                  "get_text", "wait", "install_apk") and not name.endswith("_script") \
+                and "in_app" not in args:
             args["in_app"] = guard
         res = phonectl.send_unpaused(pairing, name, args, TIMEOUT, PAUSE_WAIT)
         if res.get("is_error") and phonectl.result_text(res).startswith("no answer from the phone"):

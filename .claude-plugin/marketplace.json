@@ -7,7 +7,7 @@
       "name": "phone-pilot",
       "source": "./",
       "description": "MCP server with the phone's tools (tap, type, read the screen, batch, install builds, run test scripts) plus a testing skill.",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "category": "testing"
     }
   ]
