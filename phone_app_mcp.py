@@ -1,87 +1,263 @@
 """
-phone_app_mcp.py - connects Claude Code / Claude Desktop on your computer to the
-Phone Pilot app over Wi-Fi. No USB cable or ADB needed.
+phone_app_mcp.py - an MCP server that lets Claude Code, Claude Desktop, Cursor, VS Code or any other
+MCP client drive an Android phone running the Phone Pilot app. No USB cable or ADB needed.
 
-On the phone: open Phone Pilot, turn on the accessibility service, tap
-"Start Wi-Fi bridge". It shows PHONE_URL and PHONE_TOKEN.
+On the phone: install Phone Pilot, turn on its accessibility service, then either
+  - tap "Start Wi-Fi bridge" (same Wi-Fi, or behind a tunnel such as `cloudflared tunnel --url
+    http://localhost:8765`), and copy the bridge address, or
+  - turn on "Claude app" (relay mode) and copy the pairing code.
 
 On the computer:
-    pip install "mcp>=1.2,<2"
-    claude mcp add phone -e PHONE_URL=http://192.168.1.23:8765 -e PHONE_TOKEN=... \
-        -- python /full/path/to/phone_app_mcp.py
+    claude mcp add phone -e PHONE_PAIRING="bridge:https://ADDRESS#TOKEN" -- uvx phone-pilot-mcp
+    # or, from a checkout:  -- python /path/to/phone_app_mcp.py
 
-The tool list comes from the phone itself, so it always matches the app version.
+PHONE_PAIRING is either "bridge:URL#TOKEN" or the relay code "phonepilot:...#KEY". The older
+PHONE_URL + PHONE_TOKEN pair still works. Optional: PHONE_APP=com.example.app (comma-separated) makes
+the phone refuse taps and typing while another app is in front.
+
+The tool list comes from the phone, so it always matches the app version. This server adds:
+  - set_pairing: switch to a new address or code without restarting (quick tunnels change often)
+  - run_script:  run a YAML test script (see README) and get the PASS/FAIL table
+  - install_apk takes a path on this computer as well as a link: the file is sent to the phone first
+While the user has paused Phone Pilot from its status strip, calls wait for Resume instead of failing.
+
+It speaks MCP over stdio itself (newline-delimited JSON-RPC), so it needs nothing but Python 3.9+
+(and `cryptography` for relay mode).
 """
 
 from __future__ import annotations
 
-import asyncio
+import contextlib
+import io
 import json
 import os
-import urllib.error
-import urllib.request
+import sys
+import threading
+import traceback
 
-import mcp.types as types
-from mcp.server.lowlevel import Server
-from mcp.server.stdio import stdio_server
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import phonectl  # noqa: E402
 
-PHONE_URL = os.environ.get("PHONE_URL", "").rstrip("/")
-PHONE_TOKEN = os.environ.get("PHONE_TOKEN", "")
+__version__ = "0.13.0"
+PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+TIMEOUT = float(os.environ.get("PHONE_TIMEOUT", "90"))
+PAUSE_WAIT = float(os.environ.get("PHONE_PAUSE_WAIT", "600"))
 
-server = Server("phone-pilot")
+INSTRUCTIONS = (
+    "These tools control a real Android phone through the Phone Pilot app. Every action returns the "
+    "new screen as a numbered list, so you rarely need get_screen after an action. When you can "
+    "already predict the next few steps, send them together with batch and end with wait_for. Tap by "
+    "visible text (tap_text) or by number from the latest screen (tap_id). If the user is needed (a "
+    "picker, sign-in, unlock), use ask_user. Never type passwords or PINs, sign in, send messages or "
+    "make purchases for the user. If a call says the phone can't be reached, ask the user for the "
+    "current bridge address or pairing code and pass it to set_pairing."
+)
+
+LOCAL_TOOLS = [
+    {
+        "name": "set_pairing",
+        "description": "Connect to the phone with a new bridge address (\"bridge:https://ADDRESS#TOKEN\") or "
+                       "relay pairing code (\"phonepilot:...#KEY\"), e.g. after the tunnel restarted. Kept in "
+                       "memory for this session only. Returns the phone's screen to confirm.",
+        "input_schema": {"type": "object", "properties": {
+            "pairing": {"type": "string", "description": "bridge:URL#TOKEN or phonepilot:...#KEY"}},
+            "required": ["pairing"]},
+    },
+    {
+        "name": "run_script",
+        "description": "Run a replayable YAML test script on the phone (steps such as launch, tap, type, "
+                       "assert_visible; see the Phone Pilot README) and return the PASS/FAIL table with the "
+                       "time of each step. Stops at the first failure unless keep_going is true; a failing "
+                       "step's screenshot and screen text are saved next to the script.",
+        "input_schema": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "Path of the .yaml script on this computer"},
+            "keep_going": {"type": "boolean", "description": "Carry on after a failed step"}},
+            "required": ["path"]},
+    },
+]
+LOCAL_NAMES = {t["name"] for t in LOCAL_TOOLS}
 
 
-def _request(method: str, path: str, payload: dict | None = None, timeout: float = 60) -> dict:
-    if not PHONE_URL or not PHONE_TOKEN:
-        raise RuntimeError("Set PHONE_URL and PHONE_TOKEN (shown in the Phone Pilot app).")
-    data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(
-        PHONE_URL + path, data=data, method=method,
-        headers={"Authorization": f"Bearer {PHONE_TOKEN}", "Content-Type": "application/json"},
-    )
-    # The phone is on the local network; never send this through an HTTP proxy.
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+class Phone:
+    def __init__(self) -> None:
+        p = os.environ.get("PHONE_PAIRING", "").strip()
+        if not p and os.environ.get("PHONE_URL") and os.environ.get("PHONE_TOKEN"):
+            p = "bridge:" + os.environ["PHONE_URL"].rstrip("/") + "#" + os.environ["PHONE_TOKEN"].strip()
+        self.pairing = p
+        self.tools: list | None = None
+        self.lock = threading.Lock()
+
+    def need(self) -> str:
+        if not self.pairing:
+            raise RuntimeError("Not connected to a phone yet. Ask the user for the Phone Pilot bridge address "
+                               "(bridge:https://ADDRESS#TOKEN) or pairing code, then call set_pairing.")
+        return self.pairing
+
+    def fetch_tools(self) -> list:
+        tools = phonectl.list_tools(self.need(), 30)
+        for t in tools:
+            if t["name"] == "install_apk":   # this server can send a local file first
+                props = t.setdefault("input_schema", {}).setdefault("properties", {})
+                props["source"] = {"type": "string", "description":
+                                   "Path of an .apk or .zip on this computer, or an http(s) link"}
+                t["description"] = ("Install a build: source is a local .apk/.zip path (sent to the phone first) "
+                                    "or a link. " + t["description"])
+        self.tools = tools
+        return tools
+
+
+phone = Phone()
+_out = sys.stdout
+sys.stdout = sys.stderr          # stray prints must never corrupt the JSON-RPC stream
+_write_lock = threading.Lock()
+
+
+def write(msg: dict) -> None:
+    with _write_lock:
+        _out.write(json.dumps(msg, ensure_ascii=False) + "\n")
+        _out.flush()
+
+
+def mcp_tool(t: dict) -> dict:
+    return {"name": t["name"], "description": t.get("description", ""),
+            "inputSchema": t.get("input_schema") or {"type": "object", "properties": {}}}
+
+
+def to_mcp(res: dict) -> dict:
+    content = []
+    for b in res.get("content", []):
+        if b.get("type") == "image":
+            src = b.get("source", {})
+            content.append({"type": "image", "data": src.get("data", ""), "mimeType": src.get("media_type", "image/jpeg")})
+        elif b.get("type") == "text":
+            content.append({"type": "text", "text": b.get("text", "")})
+    if not content:
+        content.append({"type": "text", "text": "ok" if not res.get("is_error") else "failed"})
+    return {"content": content, "isError": bool(res.get("is_error"))}
+
+
+def text_result(text: str, error: bool = False) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": error}
+
+
+def list_tools() -> list:
     try:
-        with opener.open(req, timeout=timeout) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")
-        raise RuntimeError(f"Phone answered {e.code}: {body}") from None
-    except urllib.error.URLError as e:
-        raise RuntimeError(
-            f"Cannot reach the phone at {PHONE_URL} ({e.reason}). Is the Wi-Fi bridge on and "
-            "are both devices on the same network?") from None
+        tools = phone.fetch_tools()
+    except (SystemExit, RuntimeError, OSError, ValueError, KeyError) as e:
+        if phone.tools is not None:
+            tools = phone.tools
+        else:
+            # No phone yet: offer the local tools plus get_screen, which explains how to connect.
+            print(f"[phone-pilot-mcp] can't list the phone's tools: {e}", file=sys.stderr)
+            tools = [{"name": "get_screen", "description": "Read the phone's screen as a numbered list.",
+                      "input_schema": {"type": "object", "properties": {}}}]
+    return [mcp_tool(t) for t in LOCAL_TOOLS] + [mcp_tool(t) for t in tools if t["name"] not in LOCAL_NAMES]
 
 
-@server.list_tools()
-async def list_tools() -> list[types.Tool]:
-    data = await asyncio.to_thread(_request, "GET", "/tools")
-    return [
-        types.Tool(name=t["name"], description=t["description"], inputSchema=t["input_schema"])
-        for t in data["tools"]
-    ]
+def call_tool(name: str, args: dict) -> dict:
+    args = dict(args or {})
+    try:
+        if name == "set_pairing":
+            new = str(args.get("pairing", "")).strip()
+            if not new.startswith(("bridge:", "phonepilot:", "http")):
+                return text_result('Use "bridge:https://ADDRESS#TOKEN" or the "phonepilot:..." code from the app.', True)
+            old, phone.pairing = phone.pairing, new
+            try:
+                had = {t["name"] for t in phone.tools or []}
+                phone.fetch_tools()
+                res = phonectl.send(new, "get_screen", {"labels": False}, TIMEOUT)
+            except Exception:
+                phone.pairing = old
+                raise
+            if {t["name"] for t in phone.tools or []} != had:
+                write({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+            out = to_mcp(res)
+            out["content"].insert(0, {"type": "text", "text": "Connected."})
+            return out
+        if name == "run_script":
+            path = os.path.expanduser(str(args.get("path", "")))
+            if not os.path.isfile(path):
+                return text_result(f"No such script: {path}", True)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = phonectl.run_script(phone.need(), path, bool(args.get("keep_going")), None, TIMEOUT)
+            return text_result(buf.getvalue(), code != 0)
+        pairing = phone.need()
+        guard = os.environ.get("PHONE_APP", "").strip()
+        if guard and name not in ("get_screen", "screenshot", "status", "ask_user", "list_apps", "launch_app",
+                                  "get_text", "wait", "install_apk") and "in_app" not in args:
+            args["in_app"] = guard
+        res = phonectl.send_unpaused(pairing, name, args, TIMEOUT, PAUSE_WAIT)
+        if res.get("is_error") and phonectl.result_text(res).startswith("no answer from the phone"):
+            res["content"].append({"type": "text", "text": "Check that Phone Pilot's bridge (and the tunnel, if any) "
+                                   "is running; if the address or token changed, ask the user for the new one and "
+                                   "call set_pairing."})
+        return to_mcp(res)
+    except SystemExit as e:
+        return text_result(str(e) or "failed", True)
+    except Exception as e:  # noqa: BLE001 - every failure goes back to the model as a tool error
+        msg = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
+        if isinstance(e, OSError) or "HTTP Error" in msg or "urlopen" in msg:
+            msg = (f"Can't reach the phone ({e}). Check that Phone Pilot's bridge (and the tunnel, if any) is "
+                   "running; if the address or token changed, ask the user for the new one and call set_pairing.")
+        return text_result(msg, True)
 
 
-@server.call_tool()
-async def call_tool(name: str, arguments: dict) -> list[types.TextContent | types.ImageContent]:
-    data = await asyncio.to_thread(_request, "POST", "/call", {"name": name, "input": arguments or {}})
-    out: list[types.TextContent | types.ImageContent] = []
-    for block in data.get("content", []):
-        if block.get("type") == "image":
-            src = block["source"]
-            out.append(types.ImageContent(type="image", data=src["data"], mimeType=src["media_type"]))
-        elif block.get("type") == "text":
-            out.append(types.TextContent(type="text", text=block["text"]))
-    if data.get("is_error"):
-        # Surface tool errors to Claude as errors.
-        raise RuntimeError(" ".join(b.text for b in out if isinstance(b, types.TextContent)) or "tool failed")
-    return out
+def handle(msg: dict) -> None:
+    mid = msg.get("id")
+    method = msg.get("method", "")
+    params = msg.get("params") or {}
+    try:
+        if method == "initialize":
+            want = params.get("protocolVersion", PROTOCOLS[0])
+            result = {"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
+                      "capabilities": {"tools": {"listChanged": True}},
+                      "serverInfo": {"name": "phone-pilot", "version": __version__},
+                      "instructions": INSTRUCTIONS}
+        elif method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": list_tools()}
+        elif method == "tools/call":
+            result = call_tool(params.get("name", ""), params.get("arguments") or {})
+        elif mid is None:
+            return                                   # notifications (initialized, cancelled, ...)
+        else:
+            write({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}})
+            return
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        if mid is not None:
+            write({"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": str(e)}})
+        return
+    if mid is not None:
+        write({"jsonrpc": "2.0", "id": mid, "result": result})
 
 
-async def main() -> None:
-    async with stdio_server() as (read, write):
-        await server.run(read, write, server.create_initialization_options())
+def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] in ("-V", "--version"):
+        _out.write(f"phone-pilot-mcp {__version__}\n")
+        return
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        _out.write(__doc__ or "")
+        return
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            write({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+            continue
+        for m in (msg if isinstance(msg, list) else [msg]):
+            if m.get("method") == "tools/call":
+                # Phone calls run one at a time on the phone anyway; a thread keeps ping and
+                # list requests answered while a long wait_for or install is running.
+                threading.Thread(target=handle, args=(m,), daemon=True).start()
+            else:
+                handle(m)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phone-pilot-mcp"
+version = "0.13.0"
+description = "Let Claude and other AI agents drive and test apps on an Android phone through the Phone Pilot app (MCP server + CLI)."
+readme = "PYPI.md"
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["mcp", "android", "testing", "automation", "claude", "accessibility"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.optional-dependencies]
+relay = ["cryptography"]   # only for relay mode (phonepilot:... codes); the Wi-Fi bridge needs nothing
+yaml = ["pyyaml"]          # optional; test scripts also parse without it
+
+[project.scripts]
+phone-pilot-mcp = "phone_app_mcp:main"
+phonectl = "phonectl:main"
+
+[project.urls]
+Homepage = "https://github.com/pncodes10/Phone-pilot"
+Issues = "https://github.com/pncodes10/Phone-pilot/issues"
+
+[tool.setuptools]
+py-modules = ["phonectl", "phone_app_mcp"]

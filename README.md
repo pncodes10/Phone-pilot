@@ -1,5 +1,20 @@
 # Let Claude control your phone to test apps
 
+<!-- mcp-name: io.github.pncodes10/phone-pilot -->
+
+## Quick install
+
+1. **Phone:** install `PhonePilot.apk` (repo root or Releases), open it, turn on its accessibility service, and turn on **Computer** (the Wi-Fi bridge). Copy the address it shows.
+2. **Claude Code:** add the plugin (MCP server with the phone's tools + the testing skill):
+   ```
+   /plugin install phone-pilot --marketplace pncodes10/Phone-pilot
+   ```
+   On older Claude Code: `/plugin marketplace add pncodes10/Phone-pilot`, then `/plugin install phone-pilot@phone-pilot`. Set `PHONE_PAIRING="bridge:http://PHONE-IP:8765#TOKEN"` before starting Claude, or just give Claude the address when it asks.
+3. **Any other MCP client** (Claude Desktop, Cursor, VS Code): run the server with `uvx phone-pilot-mcp` and `PHONE_PAIRING` in its env (see `PYPI.md`). From a checkout: `python3 phone_app_mcp.py`. It needs only Python 3.9+.
+4. **Command line / sandboxes:** `pip install phone-pilot-mcp` gives `phonectl` (or run `phonectl.py` from a checkout).
+
+The pairing token works like a password: anyone who has it can control the phone while the bridge is on.
+
 ## The short answer
 
 Claude can't touch a phone by itself. It needs a **bridge**: a small program that gives Claude "tools" (take screenshot, read screen, tap, type, swipe, open app) and turns each tool call into a real action on the phone. The standard way to plug tools into Claude is an **MCP server**. So the solution is:
@@ -138,10 +153,9 @@ It works in three ways:
 1. **On the phone only.** Paste your Anthropic API key, type a task ("Open MyApp, sign up with a test account, report anything broken"), tap **Run**. Claude reads the screen, taps, types and scrolls on its own. A small bar at the bottom of the screen shows each step and has a **Stop** button. When it finishes, the app comes back with Claude's report.
 2. **From Claude on your computer, over Wi-Fi.** Tap **Start Wi-Fi bridge** in the app. It shows a `PHONE_URL` and `PHONE_TOKEN`. Then on your computer:
    ```bash
-   pip install "mcp>=1.2,<2"
-   claude mcp add phone -e PHONE_URL=http://<phone-ip>:8765 -e PHONE_TOKEN=<token> -- python /full/path/to/phone_app_mcp.py
+   claude mcp add phone -e PHONE_PAIRING="bridge:http://<phone-ip>:8765#<token>" -- python3 /full/path/to/phone_app_mcp.py
    ```
-   Claude Code or Claude Desktop now gets the phone tools, the same as Option A but without a cable or ADB.
+   Claude Code or Claude Desktop now gets the phone tools, the same as Option A but without a cable or ADB. `phone_app_mcp.py` needs no packages (it speaks MCP itself) and shares `phonectl.py`'s code: tunnels and proxies, relay codes, Pause, sending local APKs, `PHONE_APP`. It adds `set_pairing` (new address without a restart) and `run_script` (YAML test scripts). The older `PHONE_URL` + `PHONE_TOKEN` settings still work.
 
 Tools Claude gets: `get_screen` (short numbered list of the useful items), `screenshot`, `tap_id`, `tap_text`, `tap`, `long_press`, `swipe`, `scroll`, `type_text`, `press_button` (back/home/recents/notifications…), `list_apps`, `launch_app` (by name or package), `open_url`, `wait_for`, `wait_gone`, `wait`. From 0.7 every action returns the new screen; see "Phone Pilot 0.7" below.
 
@@ -195,6 +209,8 @@ A clickable row is named after the text inside it, and that text isn't listed ag
 **What Claude is doing, and when it needs you (0.8).** While Claude controls the phone, a small strip over the left half of the status bar shows the task and the current action ("Claude: Tapping "Save"…", then ✓ or ✗), with a **Stop** button that ends the bridge. Claude's own taps pass through it, it hides on system screens such as the file picker, and it goes away after 60 s without commands. `status "Login test 3/8"` sets the task line. When Claude needs you, `ask_user "Please pick a photo, then tap Done" wait=60` rings the phone like an alarm (0.9+: the alarm tone on the alarm channel, so it rings even on silent or vibrate; alarm volume raised to at least 80% while ringing; repeating vibration) until you tap Done, for at most `ring=30` seconds. `alert=sound` (one notification sound), `alert=vibrate` and `alert=none` are quieter. It also shows an orange card with a **Done** button and posts a notification with its own **Done** (for the lock screen and system screens), and waits up to 80 s for Done. Allow notifications when Phone Pilot asks on Android 13+; without that permission it still rings and vibrates, but there is no notification.
 
 **Fewer round trips (0.10).** `scroll_to text="Result"` swipes until the item is on screen and stops at the end of the list. `wait_for text="Run" exact=true enabled=true timeout=60` waits on the phone for a button to come back after the app's work. Both replace loops of `get_screen` calls over the tunnel. Add `in_app=com.example.app` to an action, or `export PHONE_APP=com.example.app` once for `phonectl.py`, and taps, typing and gestures are refused whenever another app is in front.
+
+**Publishing (0.13).** The repo is a Claude Code plugin marketplace (`.claude-plugin/`), a Python package (`pyproject.toml`: `phone-pilot-mcp` with the `phone-pilot-mcp` and `phonectl` commands), and has an MCP Registry entry (`server.json`). Relay mode can now list the phone's tools too (`_tools`), so the MCP server works with a `phonepilot:` code as well.
 
 **Batch by default (0.13).** Join commands with a lone `+` to send them in one round trip: `phonectl.py tap_text Edit + type_text x + tap_text Save + wait_for text=Saved timeout=5`. The phone runs them in order, stops at the first error, reports each step and returns the screen once (`observe=false` on the last step skips it). `batch` is now also in the phone's tool list, so the Claude app and the on-phone agent can batch too, and the skill tells agents to send every step they can predict in one go.
 

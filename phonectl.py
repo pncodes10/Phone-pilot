@@ -92,6 +92,21 @@ def decrypt(key: bytes, b64: str) -> bytes:
 
 
 _opener = urllib.request.build_opener()
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _opener_for(url: str):
+    """A phone on the local network (192.168.x.x, 10.x, localhost, *.local) is reached directly, never
+    through an HTTP proxy; tunnels and relays use the environment's proxy settings."""
+    import ipaddress
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if host == "localhost" or host.endswith(".local"):
+        return _direct
+    try:
+        ip = ipaddress.ip_address(host)
+        return _direct if (ip.is_private or ip.is_loopback or ip.is_link_local) else _opener
+    except ValueError:
+        return _opener
 
 
 def _get(url: str, timeout: float, headers: dict | None = None) -> bytes:
@@ -150,8 +165,21 @@ def call_bridge(target: str, name: str, args: dict, timeout: float = 90) -> dict
     req = urllib.request.Request(url.rstrip("/") + "/call", method="POST",
                                  data=json.dumps({"name": name, "input": args}).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with _opener.open(req, timeout=timeout) as r:
+    with _opener_for(url).open(req, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+def list_tools(pairing: str, timeout: float = 30) -> list:
+    """The phone's tool definitions (name, description, input_schema)."""
+    if pairing.strip().startswith("bridge:"):
+        url, _, token = pairing.strip()[len("bridge:"):].rpartition("#")
+        req = urllib.request.Request(url.rstrip("/") + "/tools", headers={"Authorization": f"Bearer {token}"})
+        with _opener_for(url).open(req, timeout=timeout) as r:
+            return json.loads(r.read())["tools"]
+    res = call(pairing, "_tools", {}, timeout)
+    if res.get("is_error"):
+        raise SystemExit("This Phone Pilot can't list its tools over the relay; update it to 0.13 or newer.")
+    return json.loads(result_text(res))
 
 
 def send(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
@@ -175,7 +203,7 @@ def upload(target: str, path: str, timeout: float = 600) -> str:
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/octet-stream",
                      "Content-Length": str(size)})
         try:
-            with _opener.open(req, timeout=timeout) as r:
+            with _opener_for(url).open(req, timeout=timeout) as r:
                 return json.loads(r.read())["file"]
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")

@@ -146,6 +146,10 @@ public final class RelayClient {
             String name = cmd.getString("name");
             JSONObject input = cmd.optJSONObject("input");
             if (input == null) input = new JSONObject();
+            if ("_tools".equals(name)) {   // tool definitions, for MCP servers using relay mode
+                reply(reqId, new DeviceTools.Result(DeviceTools.definitions().toString(), null, false), null, false);
+                return;
+            }
             if (svc.agent.isRunning()) {
                 reply(reqId, null, "The on-phone agent is running; stop it first.", true);
                 return;

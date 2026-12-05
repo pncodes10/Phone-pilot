@@ -2,3 +2,6 @@ __pycache__/
 *.keystore
 *.jks
 screenshot.jpg
+build/
+*.egg-info/
+dist/

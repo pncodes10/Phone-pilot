@@ -1,13 +1,17 @@
 ---
 name: "phone-pilot-test"
-description: "Drive pranesh's Android phone through the Phone Pilot app (Wi-Fi bridge + Cloudflare tunnel) to open, tap through, time and test apps being built, run replayable YAML test scripts, and read app logs."
+description: "Drive the user's Android phone through the Phone Pilot app (Wi-Fi bridge, Cloudflare tunnel or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts, install builds and read app logs."
 ---
 
 # Testing apps on the phone with Phone Pilot
 
-Phone Pilot is an Accessibility Service app on the user's Android phone (Samsung S23 FE, 1080x2340). Its Wi-Fi bridge (port 8765, Bearer token) is exposed to the internet by a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl.py`, about 0.6-2 s per round trip; join several commands with `+` to send them in one round trip (section 3).
+Phone Pilot is an Accessibility Service app on the user's Android phone. Its Wi-Fi bridge (port 8765, Bearer token) is reached on the same Wi-Fi, or from anywhere through a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl`, about 0.6-2 s per round trip; join several commands with `+` to send them in one round trip (section 3).
 
-Source: https://github.com/pncodes10/Phone-pilot (usually checked out at /home/user/Phone-pilot; if not, `ls -d /home/user/*/phonectl.py`). The prebuilt `PhonePilot.apk` is in the repo root. This skill is written for **Phone Pilot 0.10+**; with an older app the new tools answer "Unknown tool": ask the user to install the current `PhonePilot.apk`.
+Source and app: https://github.com/pncodes10/Phone-pilot (`PhonePilot.apk` in the repo root and in its releases). This skill is written for **Phone Pilot 0.13+**; with an older app newer tools answer "Unknown tool": ask the user to install the current `PhonePilot.apk`.
+
+**Getting `phonectl`:** `pip install phone-pilot-mcp` installs it as a command. Without that, use `phonectl.py` from a checkout of the repo (`git clone https://github.com/pncodes10/Phone-pilot`, or find an existing one with `ls -d /home/user/*/phonectl.py`) and set `C="timeout 100 python3 /path/to/phonectl.py"` instead of `C="timeout 100 phonectl"` below.
+
+**If you already have phone tools** (from the Phone Pilot MCP server, e.g. `get_screen`, `tap_text`, `batch`, `set_pairing`), call them directly instead of `phonectl`: same names and arguments, `batch` takes `steps=[{"name":"tap_text","input":{"text":"Save"}}, ...]`, and `set_pairing` takes the address the user gives you. Everything below applies the same way.
 
 ## 0. Tell the user the process first
 
@@ -29,7 +33,7 @@ Then wait for the address and token before sending any command. If the user alre
 
 ```bash
 export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN"
-C="timeout 70 python3 /home/user/Phone-pilot/phonectl.py"   # the repo checkout; find it with: ls -d /home/user/*/phonectl.py /mnt/project-files/*/phonectl.py
+C="timeout 70 phonectl"                        # or: timeout 70 python3 /path/to/phonectl.py
 $C get_screen --timeout 60
 ```
 
@@ -42,7 +46,7 @@ Error meanings: `401` = wrong/changed token. `502 Bad Gateway` = tunnel up but t
 ```bash
 export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN"
 export PHONE_APP="com.example.notes"          # guard: taps refuse when another app is in front
-C="timeout 100 python3 /home/user/Phone-pilot/phonectl.py"
+C="timeout 100 phonectl"
 $C status "Notes: add a note"                 # task line on the phone
 $C launch_app com.example.notes               # returns the screen, numbered
 # one round trip for the whole sequence: join commands with a lone +
@@ -55,7 +59,7 @@ $C ask_user "Please sign in, then tap Done" wait=80   # ring the person when blo
 `get_screen` returns a short numbered list, one item per line:
 
 ```
-Screen #12  app=com.example.notes  size=1080x2340
+Screen #12  app=com.example.notes  size=1080x2400
 Keyboard open from y=1332 (type_text doesn't need it; press back to hide it)
 [5] Button "Save" (id=save_btn) @540,1820 [click]
 [6] EditText "" hint="Title" (id=title) @540,1521 [click,long,edit,focused]
@@ -91,16 +95,16 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 | `ask_user "Please pick a photo in the picker" wait=60` | **Ask the person for help** (pick a file, unlock, sign in, confirm by eye). Rings like an alarm until Done (alarm tone and vibration, even on silent; at most `ring=30` s). `alert=sound` (one notification sound), `alert=vibrate` or `alert=none` are quieter: use them for low-priority notes. It shows an orange card with **Done** and a notification with **Done** (works on the lock screen and in system screens). `wait=N` (max 80) blocks until Done; `ask_user wait=60` keeps waiting; `ask_user clear=true` withdraws it. |
 | `status "Login test 3/8"` | Task line shown on the phone above the current action. Set it at the start of each test; `status ""` clears it at the end. Add `steps='["Open the app","Log in"]'` to show your planned steps under "Up next" (`steps='[]'` clears them). |
 | `in_app=com.example.notes` on any tap/type/gesture, or `export PHONE_APP=...` once | **Guard**: the action is refused (nothing done, new screen returned) when another app is in front. Comma-separate extra packages: **include the file picker (`com.google.android.documentsui`) whenever the task opens it**, or the guard refuses the steps around it, e.g. `PHONE_APP=com.example.notes,com.google.android.documentsui`. |
-| `list_apps "storage"` | Find an app's package from its name: prints `Storage Planner  (com.storageplanner)`, one app per line. `launch_app` also takes the plain name. |
+| `list_apps "storage"` | Find an app's package from its name: prints `Storage Planner  (com.example.storage)`, one app per line. `launch_app` also takes the plain name. |
 | `install_apk app-debug.apk` / `install_apk build.zip` / `install_apk https://.../app.apk` | **Install a build** (Phone Pilot 0.11+). A local file is sent over the bridge first (up to 500 MB; about 100 MB through a quick tunnel); a link is downloaded by the phone. A `.zip` is opened and the APK inside installed (base + split APKs together); `apk=release` picks one when it holds several. It errors with `No APK file found` and the zip's contents when there is none. Phone Pilot taps Install in Android's dialog itself and prints `Installed <package> <version>` or `Updated <old> -> <new>`. `phonectl` keeps waiting through long downloads. |
 | `open_url`, `wait seconds=1` | Misc. Prefer `wait_for` over fixed `wait`. |
 | `tap_text Edit + type_text x + tap_text Save` | **Batch**: any commands joined with a lone `+` run on the phone in one round trip, stop at the first error, and return one screen at the end (section "Batch by default"). JSON form: `batch '[["tap_id",{"id":5}],["type_text",{"text":"hi"}]]'` |
 
 **The phone shows what you are doing.** Every command updates a small strip at the top left of the phone ("Claude: Tapping \"Save\"…", then ✓ or ✗) with Pause and Stop buttons. Tapping it expands a panel with the last 5 actions, the current one and what is next. Your taps pass through it, it hides itself on system screens (file picker, permission and install dialogs) and after 60 s without commands, and `get_screen` never lists it. Stop ends the bridge: if commands suddenly fail to connect, the user may have pressed it.
 
-**Paused by the user.** If a command answers `Paused by the user on the phone`, nothing was done: the user pressed Pause. Wait about 30 s and send the same command again; keep going once it runs. Don't ask them to resume and don't treat it as a failure. `phonectl.py run` waits for Resume by itself.
+**Paused by the user.** If a command answers `Paused by the user on the phone`, nothing was done: the user pressed Pause. Wait about 30 s and send the same command again; keep going once it runs. Don't ask them to resume and don't treat it as a failure. `phonectl run` waits for Resume by itself.
 
-**Show your plan.** Before a multi-step check, `$C status "Login test" steps='["Open the app","Log in","Check the home screen"]'` lists the steps under "Up next" in the expanded strip, so the user can see what's coming and pause before a step. `phonectl.py run` does this for scripts.
+**Show your plan.** Before a multi-step check, `$C status "Login test" steps='["Open the app","Log in","Check the home screen"]'` lists the steps under "Up next" in the expanded strip, so the user can see what's coming and pause before a step. `phonectl run` does this for scripts.
 
 **Every action returns the new screen** after it settles, as `ok: <message>` (or `error: ...`), a blank line, `screen:`, then the screen list. So you rarely need a separate `get_screen`. Add `observe=false` to get only the first line (faster when you don't need the screen, e.g. inside loops).
 
@@ -144,7 +148,7 @@ Each `phonectl` call costs about 0.6-1 s of tunnel time, plus the time the scree
 
 ## 4. Replayable test scripts
 
-`phonectl.py run test.yaml` runs a YAML step file with no Claude involvement and prints PASS/FAIL with the time for each step. It stops at the first failure (`--keep-going` to continue), saves the failing step's screenshot and screen text next to the script (`--out-dir` to change), and exits 1 on failure.
+`phonectl run test.yaml` runs a YAML step file with no Claude involvement and prints PASS/FAIL with the time for each step. It stops at the first failure (`--keep-going` to continue), saves the failing step's screenshot and screen text next to the script (`--out-dir` to change), and exits 1 on failure.
 
 ```yaml
 app: com.example.notes
@@ -181,7 +185,7 @@ The user: "I installed the new Notes build. Check that adding a note works, and 
 
 ```bash
 export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN" PHONE_APP=com.example.notes
-C="timeout 100 python3 /home/user/Phone-pilot/phonectl.py"
+C="timeout 100 phonectl"
 
 # 1. Explore: everything you can predict goes in one batch.
 $C status "Notes: add-a-note check" + launch_app com.example.notes + tap_text "New note" | head -30
@@ -205,11 +209,11 @@ steps:
   - tap: "Save"
   - assert_visible: "Shopping"
 YAML
-python3 /home/user/Phone-pilot/phonectl.py run notes-add.yaml
+phonectl run notes-add.yaml
 $C status ""
 ```
 
-Report: the PASS/FAIL table and the time for each step, what you saw, and the script's path, so the user can rerun it with `phonectl.py run notes-add.yaml`.
+Report: the PASS/FAIL table and the time for each step, what you saw, and the script's path, so the user can rerun it with `phonectl run notes-add.yaml`.
 
 ### Scenario B: run a long in-app job that needs a file, time it, and collect the log
 
@@ -217,7 +221,7 @@ The user: "Run the compress test on a camera photo, time each step, and send me 
 
 ```bash
 export PHONE_PAIRING=... PHONE_APP=com.example.app,com.google.android.documentsui
-C="timeout 100 python3 /home/user/Phone-pilot/phonectl.py"
+C="timeout 100 phonectl"
 t(){ l=$1; shift; s=$(date +%s%3N); $C "$@" > /tmp/last.txt; echo "$l: $(( $(date +%s%3N)-s )) ms"; }
 
 # Batch what doesn't need its own time; time the steps the user asked about separately.
