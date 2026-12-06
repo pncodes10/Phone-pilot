@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
 
     private TextView heroStatus, heroTitle, heroSub, heroAction, codeLabel, codeValue, bridgeValue;
     private View heroDot, bridgeCard;
+    private LinearLayout updateCard;
+    private TextView updateTitle, updateSub, updatePill;
     private Tile relayTile, bridgeTile, agentTile;
     private LinearLayout feed;
     private Dialog openSheet;
@@ -92,6 +94,27 @@ public class MainActivity extends Activity {
         });
         header.addView(info, new LinearLayout.LayoutParams(dp(26), dp(26)));
         root.addView(header);
+
+        // ---- update card (only when a newer release is downloading or ready)
+        updateCard = card();
+        LinearLayout ut = new LinearLayout(this);
+        ut.setOrientation(LinearLayout.VERTICAL);
+        updateTitle = text("", 15, TEXT, true);
+        updateSub = text("", 12, MUTED, false);
+        updateSub.setSingleLine(false);
+        updateSub.setMaxLines(3);
+        ut.addView(updateTitle);
+        ut.addView(updateSub);
+        updateCard.addView(ut, new LinearLayout.LayoutParams(0, -2, 1f));
+        updatePill = pill("Install", new Runnable() { @Override public void run() {
+            Updater.install(MainActivity.this);
+            refresh();
+        } });
+        LinearLayout.LayoutParams upl = new LinearLayout.LayoutParams(-2, -2);
+        upl.leftMargin = dp(10);
+        updateCard.addView(updatePill, upl);
+        updateCard.setVisibility(View.GONE);
+        root.addView(updateCard, margins(-1, 14));
 
         // ---- hero status card
         LinearLayout hero = new LinearLayout(this);
@@ -222,6 +245,7 @@ public class MainActivity extends Activity {
             @Override public void onLog() { main.post(new Runnable() { @Override public void run() { refresh(); } }); }
         });
         main.post(ticker);
+        if (prefs.getBoolean("autoUpdate", true)) Updater.check(this, false);
     }
 
     @Override
@@ -238,7 +262,30 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ state → views
 
+    private void refreshUpdate() {
+        String st = Updater.state;
+        boolean show = st.equals("downloading") || st.equals("ready") || st.equals("installing");
+        updateCard.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        String v = Updater.latest;
+        if (st.equals("downloading")) {
+            updateTitle.setText("Downloading Phone Pilot " + v);
+            updateSub.setText(Updater.detail);
+        } else if (st.equals("installing")) {
+            updateTitle.setText("Installing Phone Pilot " + v);
+            updateSub.setText(Updater.detail.isEmpty() ? "Phone Pilot closes for a moment and comes back updated."
+                    : Updater.detail);
+        } else {
+            updateTitle.setText("Update to " + v + " ready");
+            String d = Updater.detail;
+            updateSub.setText(d.startsWith("Phone Pilot ") || d.isEmpty()
+                    ? "Phone Pilot closes for a moment while it updates; your settings stay." : d);
+        }
+        updatePill.setVisibility(st.equals("ready") ? View.VISIBLE : View.GONE);
+    }
+
     private void refresh() {
+        refreshUpdate();
         PilotService s = PilotService.get();
         boolean relay = s != null && s.relay.isRunning();
         boolean bridge = s != null && s.remote.isRunning();
@@ -466,10 +513,28 @@ public class MainActivity extends Activity {
                         .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
             }
         });
+        String us = Updater.state;
+        String uv = us.equals("current") ? "Up to date" : us.equals("checking") ? "Checking…"
+                : us.equals("downloading") ? "Downloading " + Updater.latest : us.equals("ready") ? Updater.latest + " ready"
+                : us.equals("installing") ? "Installing…" : us.equals("error") ? "Couldn't check" : "Not checked yet";
+        statusRow(box, "Updates (from GitHub releases)", uv, !us.equals("error"), null);
+        if (us.equals("error")) note(box, Updater.detail);
+        final boolean auto = prefs.getBoolean("autoUpdate", true);
+        statusRow(box, "Check for updates when the app opens", auto ? "On" : "Off", auto, "Turn " + (auto ? "off" : "on"),
+                new Runnable() { @Override public void run() {
+                    prefs.edit().putBoolean("autoUpdate", !auto).apply();
+                    dismissSheet();
+                    aboutSheet();
+                } });
+        box.addView(button("Check for updates now", false, new Runnable() { @Override public void run() {
+            Updater.check(MainActivity.this, true);
+            toast("Checking GitHub for a newer Phone Pilot…");
+            dismissSheet();
+        } }), margins(-1, 14));
         box.addView(button("Full activity log", false, new Runnable() { @Override public void run() {
             dismissSheet();
             logSheet();
-        } }), margins(-1, 18));
+        } }), margins(-1, 10));
         box.addView(button("Done", true, new Runnable() { @Override public void run() { dismissSheet(); } }), margins(-1, 10));
         showSheet(box, null);
     }
@@ -573,6 +638,10 @@ public class MainActivity extends Activity {
     }
 
     private void statusRow(LinearLayout box, String label, String value, boolean ok, final Runnable fix) {
+        statusRow(box, label, value, ok, "Turn on", fix);
+    }
+
+    private void statusRow(LinearLayout box, String label, String value, boolean ok, String fixLabel, final Runnable fix) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, dp(12), 0, dp(12));
@@ -582,7 +651,7 @@ public class MainActivity extends Activity {
         if (fix == null) {
             r.addView(text(value, 14, ok ? Color.rgb(134, 239, 172) : WARN, false));
         } else {
-            r.addView(pill("Turn on", fix));
+            r.addView(pill(fixLabel, fix));
         }
         box.addView(r);
         View line = new View(this);
