@@ -5,3 +5,5 @@ screenshot.jpg
 build/
 *.egg-info/
 dist/
+relay-worker/.wrangler/
+relay-worker/node_modules/

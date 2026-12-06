@@ -1,50 +1,49 @@
 ---
 name: "phone-pilot-test"
-description: "Drive the user's Android phone through the Phone Pilot app (Wi-Fi bridge, Cloudflare tunnel or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts, install builds and read app logs."
+description: "Drive the user's Android phone through the Phone Pilot app (shared Cloudflare relay, Wi-Fi bridge + tunnel, or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts and saved scripts, install builds and read app logs."
 ---
 
 # Testing apps on the phone with Phone Pilot
 
-Phone Pilot is an Accessibility Service app on the user's Android phone. Its Wi-Fi bridge (port 8765, Bearer token) is reached on the same Wi-Fi, or from anywhere through a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl`, about 0.6-2 s per round trip; join several commands with `+` to send them in one round trip (section 3).
+Phone Pilot is an Accessibility Service app on the user's Android phone. In **relay mode** (the default) it polls the shared Phone Pilot relay, a Cloudflare Worker at `https://phonepilot-relay.ppilot-2702dc.workers.dev`; every command is end-to-end encrypted with the pairing code. The other way in is the Wi-Fi bridge (port 8765, Bearer token), on the same Wi-Fi or from anywhere through a Cloudflare quick tunnel running in Termux. You control the phone with `phonectl`, about 0.6-2 s per round trip; join several commands with `+` to send them in one round trip (section 3).
 
-Source and app: https://github.com/pncodes10/Phone-pilot (`PhonePilot.apk` in the repo root and in its releases). This skill is written for **Phone Pilot 0.14+**; with an older app newer tools answer "Unknown tool": ask the user to install the current `PhonePilot.apk`.
+Source: https://github.com/pncodes10/Phone-pilot. The newest app is always at https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk (built and signed by the repo's "Build APK" workflow; releases install over each other). This skill is written for **Phone Pilot 0.14+**; with an older app newer tools answer "Unknown tool": ask the user to install the current app from that link.
 
-**Getting `phonectl`:** `pip install phone-pilot-mcp` installs it as a command. Without that, use `phonectl.py` from a checkout of the repo (`git clone https://github.com/pncodes10/Phone-pilot`, or find an existing one with `ls -d /home/user/*/phonectl.py`) and set `C="timeout 100 python3 /path/to/phonectl.py"` instead of `C="timeout 100 phonectl"` below.
+**Getting `phonectl`:** `pip install phone-pilot-mcp` installs it as a command. Without that, use `phonectl.py` from a checkout of the repo (`git clone https://github.com/pncodes10/Phone-pilot`, or find an existing one with `ls -d /home/user/*/phonectl.py /home/user/*/*/phonectl.py`) and set `C="timeout 100 python3 /path/to/phonectl.py"` instead of `C="timeout 100 phonectl"` below.
 
-**If you already have phone tools** (from the Phone Pilot MCP server, e.g. `get_screen`, `tap_text`, `batch`, `set_pairing`), call them directly instead of `phonectl`: same names and arguments, `batch` takes `steps=[{"name":"tap_text","input":{"text":"Save"}}, ...]`, and `set_pairing` takes the address the user gives you. Everything below applies the same way.
+**If you already have phone tools** (from the Phone Pilot MCP server, e.g. `get_screen`, `tap_text`, `batch`, `set_pairing`), call them directly instead of `phonectl`: same names and arguments, `batch` takes `steps=[{"name":"tap_text","input":{"text":"Save"}}, ...]`, and `set_pairing` takes the pairing code or bridge address the user gives you. Everything below applies the same way.
 
 ## 0. Tell the user the process first
 
-Before you start (and whenever you don't yet have a working address and token), tell the user these steps in plain words, as a short numbered list:
+Before you start (and whenever you don't yet have a working pairing code), tell the user these steps in plain words, as a short numbered list:
 
-Each time you want something tested:
-1. On the phone, start Phone Pilot's Wi-Fi bridge and run the `cloudflared` command in Termux: `cloudflared tunnel --url http://localhost:8765`
-2. In any thread, give the agent the tunnel address and token, and say what to test.
-3. **Follow the chat from another device (laptop or tablet), not the phone.** Leave the phone unlocked, on the app being tested, and untouched while it works. Opening the Claude app on the phone moves the foreground app under the agent, and its taps land in the chat instead. The strip at the top left of the phone shows what the agent is doing, and when it needs you, the phone rings like an alarm and shows an orange "Claude needs you" card: do what it says, then tap **Done**.
+1. On the phone, open Phone Pilot, tap **Start relay mode**, then **Share pairing code** (or **Copy pairing code**) and send it here. It starts with `phonepilot:cf:https://`. The code stays the same between sessions unless they tap "New pairing code".
+2. **Follow the chat from another device (laptop or tablet), not the phone.** Leave the phone unlocked, on the app being tested, and untouched while it works. Opening the Claude app on the phone moves the foreground app under the agent, and its taps land in the chat instead. The strip at the top left of the phone shows what the agent is doing, and when it needs you, the phone rings like an alarm and shows an orange "Claude needs you" card: do what it says, then tap **Done**.
 
-Then wait for the address and token before sending any command. If the user already gave them in this conversation, skip straight to connecting. The user may call the token "phone password".
+Then wait for the pairing code before sending any command. If the user already gave it in this conversation, skip straight to connecting. If they give a tunnel address and token instead (`https://<words>.trycloudflare.com` + hex token), use the bridge form below.
 
 ## 1. Get connected
 
-1. The address looks like `https://<words>.trycloudflare.com` and the token is a long hex string. The address changes every time the tunnel restarts; the token can change when the app is reinstalled. Never save either to memory or commit them.
-2. On the phone the user must: have Phone Pilot's accessibility service on, tap **Start Wi-Fi bridge**, and keep `cloudflared` running in Termux.
-3. The cloud environment must allow `*.trycloudflare.com` (with the star) under Allowed domains. A proxy `403` on CONNECT means it doesn't; send the user to the environment settings.
+1. Never save the pairing code or a token to memory or commit them.
+2. On the phone the user must have Phone Pilot's accessibility service on and relay mode started (or, for the bridge, **Start Wi-Fi bridge** and `cloudflared` running in Termux).
+3. The cloud environment must allow the relay's host, `phonepilot-relay.ppilot-2702dc.workers.dev` (or `*.workers.dev`), under Allowed domains; for the bridge, `*.trycloudflare.com`. A proxy `403` on CONNECT, or "Could not reach the relay", means it doesn't; send the user to the environment settings.
 4. Set the pairing once and test it:
 
 ```bash
-export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN"
+export PHONE_PAIRING="phonepilot:cf:https://phonepilot-relay.ppilot-2702dc.workers.dev#HEXKEY"   # relay (as the app shows it)
+# or: export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN"                     # Wi-Fi bridge + tunnel
 C="timeout 70 phonectl"                        # or: timeout 70 python3 /path/to/phonectl.py
 $C get_screen --timeout 60
 ```
 
-With `PHONE_PAIRING` set, the pairing argument can be left out. Needs Python 3.9+ (`cryptography` only for the old ntfy relay mode).
+With `PHONE_PAIRING` set, the pairing argument can be left out. Needs Python 3.9+ and, for relay mode, `pip install cryptography`.
 
-Error meanings: `401` = wrong/changed token. `502 Bad Gateway` = tunnel up but the bridge is off or busy (wait 5-10 s and retry; if it persists, ask the user to restart the bridge). Response starting `[The phone's screen is off.]` or `[The phone is on the lock screen.]` = ask the user to unlock; you cannot unlock it.
+Error meanings (relay): `503 phone not connected` = relay mode is off, or the phone is offline or asleep; `429 relay busy` = more than 120 commands in a minute, wait 30 s; `504` = the phone didn't answer in time. (Bridge: `401` = wrong/changed token; `502 Bad Gateway` = tunnel up but the bridge is off or busy, wait 5-10 s and retry, then ask the user to restart the bridge.) A response starting `[The phone's screen is off.]` or `[The phone is on the lock screen.]` = ask the user to unlock; you cannot unlock it.
 
 ### Quick start (copy this)
 
 ```bash
-export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN"
+export PHONE_PAIRING="phonepilot:cf:https://phonepilot-relay.ppilot-2702dc.workers.dev#HEXKEY"
 export PHONE_APP="com.example.notes"          # guard: taps refuse when another app is in front
 C="timeout 100 phonectl"
 $C status "Notes: add a note"                 # task line on the phone
@@ -84,7 +83,7 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 | `tap_text "Save"` / `tap_text text=Save exact=true` / `tap_text res_id=save_btn` | Tap the best visible match: exact text first, then clickable. Matches text, description and hint, **in every window, including other apps and the nav bar** (e.g. `"Back"` exact matches the system Back key). Waits up to 2 s for it to appear (`wait=5` for slow screens, `wait=0` not at all). |
 | `type_text text="Box A" into=Title` / `res_id=title` / `id=6` | Type into the field with that hint or label (or resource id, or item number); replaces its text (`append=true` keeps it, `submit=true` presses Enter). `into`/`res_id` wait up to 2 s for the field. Without any of them, types into the focused field. |
 | `wait_for text="Saved" timeout=5` | Poll every 300 ms until the text is on screen; an error on timeout. Reports how long it took. |
-| `wait_for text="Run" exact=true enabled=true timeout=60` | Wait **on the phone** for a button to come back after the app's work (no polling over the tunnel). `enabled=false` waits for it to grey out. |
+| `wait_for text="Run" exact=true enabled=true timeout=60` | Wait **on the phone** for a button to come back after the app's work (no polling over the connection). `enabled=false` waits for it to grey out. |
 | `wait_gone text="Loading" timeout=10` | Same as `wait_for`, until the text disappears. |
 | `scroll_to text="Result log"` | Swipe until the item is on screen (`direction=up`, `max=10`), stopping at the end of the list. One call instead of scroll-and-look loops. |
 | `get_text 4` / `get_text text="Compress 2026"` | **Full, uncut** text of one item (up to 200,000 chars). The first line of the output is a `<n> characters:` header: save with `$C get_text ... \| tail -n +2 > log.txt`. Only finds items currently on screen: scroll to them first. |
@@ -102,7 +101,7 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 | `tap_text Edit + type_text x + tap_text Save` | **Batch**: any commands joined with a lone `+` run on the phone in one round trip and return one screen at the end, with each step's result and time (section "Batch by default"). JSON form: `batch '[["tap_id",{"id":5}],["type_text",{"text":"hi"}]]'` |
 | `run_script open-editor` / `list_scripts` / `--save-as NAME` | **Saved scripts** on the phone: run a saved flow by name in one call (section 3b). |
 
-**The phone shows what you are doing.** Every command updates a small strip at the top left of the phone ("Claude: Tapping \"Save\"…", then ✓ or ✗) with Pause and Stop buttons. Tapping it expands a panel with the last 5 actions, the current one and what is next. Your taps pass through it, it hides itself on system screens (file picker, permission and install dialogs) and after 60 s without commands, and `get_screen` never lists it. Stop ends the bridge: if commands suddenly fail to connect, the user may have pressed it.
+**The phone shows what you are doing.** Every command updates a small strip at the top left of the phone ("Claude: Tapping \"Save\"…", then ✓ or ✗) with Pause and Stop buttons. Tapping it expands a panel with the last 5 actions, the current one and what is next. Your taps pass through it, it hides itself on system screens (file picker, permission and install dialogs) and after 60 s without commands, and `get_screen` never lists it. Stop ends relay mode (and the bridge): if commands suddenly answer `503 phone not connected` (or fail to connect), the user may have pressed it; ask them to tap **Start relay mode** again (the pairing code stays the same).
 
 **Paused by the user.** If a command answers `Paused by the user on the phone`, nothing was done: the user pressed Pause. Wait about 30 s and send the same command again; keep going once it runs. Don't ask them to resume and don't treat it as a failure. `phonectl run` waits for Resume by itself.
 
@@ -157,7 +156,7 @@ $C run_script open-editor                     # every later round: one call, the
 
 ### Go fast
 
-Each `phonectl` call costs about 0.6-1 s of tunnel time, plus the time the screen takes to settle. Most of a run is spent on calls you didn't need:
+Each `phonectl` call costs about 0.6-1 s of connection time (relay or tunnel), plus the time the screen takes to settle. Most of a run is spent on calls you didn't need:
 - **Batch** (above) instead of one call per command.
 - **Read the returned screen.** Every action already returns it; don't follow an action with `get_screen`.
 - **Tap by text** (`tap_text Save`) when you know the label: no need to read the screen first. Use `tap_id` for items without a unique label.
@@ -204,7 +203,7 @@ When asked to time steps:
   `t(){ l=$1; shift; s=$(date +%s%3N); $C "$@" > /tmp/last.txt; echo "$l: $(( $(date +%s%3N)-s )) ms"; cat /tmp/last.txt; }`
 - Use `observe=false` / `labels=false` for steps whose screen you don't need, so you time the app, not screenshots.
 - For long work in the app (a button greys out while it runs), tap it with `observe=false`, then time one `wait_for text=<button> exact=true enabled=true timeout=60 observe=false` call: it returns as soon as the button is back. Also quote the app's own reported duration if its log has one.
-- Report a table: step, time, result. Say which part is the app and which is the tunnel and settle overhead (each Phone Pilot call costs about 0.6-1 s through the tunnel).
+- Report a table: step, time, result. Say which part is the app and which is the connection and settle overhead (each Phone Pilot call costs about 0.6-1 s through the relay).
 - For reference: a three-screen flow with checks took 6.3 s and 5 calls the new way (actions return the screen, `wait_for`), against 14.5 s and 10 calls with fixed waits and a full `get_screen` after each action.
 
 ## 6. Worked scenarios
@@ -214,7 +213,7 @@ When asked to time steps:
 The user: "I installed the new Notes build. Check that adding a note works, and keep a test I can rerun."
 
 ```bash
-export PHONE_PAIRING="bridge:https://ADDRESS.trycloudflare.com#TOKEN" PHONE_APP=com.example.notes
+export PHONE_PAIRING="phonepilot:cf:https://phonepilot-relay.ppilot-2702dc.workers.dev#HEXKEY" PHONE_APP=com.example.notes
 C="timeout 100 phonectl"
 
 # 1. Explore: everything you can predict goes in one batch.
@@ -306,11 +305,14 @@ If `run_script` fails at a step after a UI change (e.g. "Edit" became a pencil i
 - **Samsung DeX or a second screen.** If the phone shows a black touchpad (items with ids like `touchpad_close_image_button`) or `app=` is empty after launching, the app opened on the other display. Don't tap the touchpad's close button: `ask_user` the person to end DeX and open the app on the phone. Right after switching, a screen read can come back empty once; read it again.
 - **Leftover keyboard.** A field focused in an earlier run keeps the keyboard open, which hides buttons near the bottom (the header shows `Keyboard open from y=...`). `press_button back` hides it. `press_button back` on an app's root screen exits the app.
 - **The relaunch resets the app.** `launch_app` can bring an app back on its main screen, losing in-app state such as a log on screen. Read logs with `get_text` before switching away.
-- **System file picker (`com.google.android.documentsui`).** It ignores automated taps and accessibility clicks on files (seen on Android 11-15 by other automation tools too; Edge panels off didn't help). Opening it from the app (e.g. tapping **Pick pictures**) is fine; it is taps on files *inside* the picker that are ignored, and they can stall for about 15 s and cause a 502. Its search and toolbar work. Ask for it with `ask_user "Please pick <file> in the picker, then tap Done" wait=80`. If the task needs a particular kind of file, name it in the message (e.g. "a plain photo, not a Motion Photo", or the file name the user gave you) (the notification's Done works there; the card is hidden on that screen), then check the app's screen and continue.
+- **System file picker (`com.google.android.documentsui`).** It ignores automated taps and accessibility clicks on files (seen on Android 11-15 by other automation tools too; Edge panels off didn't help). Opening it from the app (e.g. tapping **Pick pictures**) is fine; it is taps on files *inside* the picker that are ignored, and they can stall for about 15 s and cause a timeout (a `504` on the relay, a `502` on the bridge). Its search and toolbar work. Ask for it with `ask_user "Please pick <file> in the picker, then tap Done" wait=80`. If the task needs a particular kind of file, name it in the message (e.g. "a plain photo, not a Motion Photo", or the file name the user gave you) (the notification's Done works there; the card is hidden on that screen), then check the app's screen and continue.
 - `type_text` with `submit=true` (IME Enter) can hang about 30 s in some fields (seen in the file picker search). Type without submit, then tap the result or the app's button.
 - **Needing the user.** Whenever you are blocked on something only the person can do (lock screen, sign-in, a picker, a permission prompt, a physical check), use `ask_user` with one short, specific instruction instead of only writing in chat: they may not be looking at the chat. Keep waiting with `ask_user wait=...` calls; after about 5 minutes without Done, stop and report.
 - Never type passwords, PINs, or sign in to accounts for the user; never send messages or make purchases.
 - **Installing builds.** The first `install_apk` may fail with "isn't allowed to install apps yet" and open the settings page: `ask_user "Turn on Allow from this source for Phone Pilot, then tap Done" wait=80`, then run it again. A Play Protect dialog ("Blocked by Play Protect", "Scan app?") is left for the person: `ask_user` them to decide; never tap "Install anyway" yourself. `failed: it conflicts with the app already installed` means a build signed with another key is on the phone: ask the user to uninstall it (don't do it yourself). Private links (GitHub artifacts, sign-in pages) can't be downloaded by the phone: download them in your sandbox and pass the file instead. In a test script: `- install: build/app-debug.apk` (path relative to the script).
+- **Relay connection drops ("phone not connected" while the app says Listening).** Check the room's status page, which shows only times: `https://phonepilot-relay.ppilot-2702dc.workers.dev/status/<id>`, where `<id>` is `python3 -c "import sys,hashlib;print('pp'+hashlib.sha256(b'phonepilot-topic'+bytes.fromhex(sys.argv[1])).hexdigest()[:30])" HEXKEY`. `"polls": 0` means the phone isn't reaching the relay: ask the user for the last lines of Phone Pilot's log. `Software caused connection abort` there means Android cut the app's network in the background: Phone Pilot must be exempt from battery optimisation (0.13+ asks when relay mode starts; otherwise App info > Battery > Unrestricted) and allowed background data (App info > Mobile data). A phone that polled within 45 s counts as connected; after an outage the app reconnects within 10 s.
+- **A new pairing code after reinstalling Phone Pilot.** Uninstalling clears it (and turns the accessibility service off), so ask for the new code. Updates from the release link (same signing key) keep the code and settings.
+- **Updating Phone Pilot itself.** The newest signed app is always at https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk; a new version is released by bumping `versionName` in `android-app/app/build.gradle` on main and running the "Build APK" workflow there by hand.
 - Phone Pilot keeps the screen on for 3 minutes after each command (removed automatically in the file picker). It can't stop the power button.
 
 ## 8. Report

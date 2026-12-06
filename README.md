@@ -4,16 +4,16 @@
 
 ## Quick install
 
-1. **Phone:** install `PhonePilot.apk` (repo root or Releases), open it, turn on its accessibility service, and turn on **Computer** (the Wi-Fi bridge). Copy the address it shows.
+1. **Phone:** install the [newest `PhonePilot.apk`](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk), open it and turn on its accessibility service. Then either turn on **Claude app** (relay mode) and tap **Share** to send the pairing code, or turn on **Computer** (the Wi-Fi bridge) and copy the address it shows.
 2. **Claude Code:** add the plugin (MCP server with the phone's tools + the testing skill):
    ```
    /plugin install phone-pilot --marketplace pncodes10/Phone-pilot
    ```
-   On older Claude Code: `/plugin marketplace add pncodes10/Phone-pilot`, then `/plugin install phone-pilot@phone-pilot`. Set `PHONE_PAIRING="bridge:http://PHONE-IP:8765#TOKEN"` before starting Claude, or just give Claude the address when it asks.
+   On older Claude Code: `/plugin marketplace add pncodes10/Phone-pilot`, then `/plugin install phone-pilot@phone-pilot`. Set `PHONE_PAIRING` to the pairing code (`phonepilot:cf:https://...#KEY`) or bridge address (`bridge:http://PHONE-IP:8765#TOKEN`) before starting Claude, or just give it to Claude when it asks. Relay mode needs `pip install cryptography`.
 3. **Any other MCP client** (Claude Desktop, Cursor, VS Code): run the server with `uvx phone-pilot-mcp` and `PHONE_PAIRING` in its env (see `PYPI.md`). From a checkout: `python3 phone_app_mcp.py`. It needs only Python 3.9+.
 4. **Command line / sandboxes:** `pip install phone-pilot-mcp` gives `phonectl` (or run `phonectl.py` from a checkout).
 
-The pairing token works like a password: anyone who has it can control the phone while the bridge is on.
+The pairing code and the bridge token work like passwords: anyone who has one can control the phone while relay mode or the bridge is on.
 
 ## The short answer
 
@@ -33,7 +33,19 @@ Claude then works in a loop: look at the screen → decide → tap/type → look
 
 ## Recommendation
 
-**No computer and no API key? Use the Phone Pilot app in relay mode.** Install `PhonePilot.apk`, turn on its accessibility service, tap **Start relay mode**, and paste the pairing code into your Claude chat. Claude then controls the phone from the chat by running `phonectl.py`, which passes encrypted commands and results through a free relay server ([ntfy.sh](https://ntfy.sh), no account needed). You pay nothing beyond your Claude plan.
+**No computer and no API key? Use the Phone Pilot app in relay mode.** Setup takes about two minutes and needs no account:
+
+1. Install the app from [github.com/pncodes10/Phone-pilot releases](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk) (direct link to the newest
+   `PhonePilot.apk`) and turn on its accessibility service (the app has a button for it).
+2. Tap **Start relay mode**, then **Share pairing code** and send it to your Claude chat.
+3. If Claude runs in a cloud session (claude.ai/code), allow the relay's address once in the environment's settings,
+   under Allowed domains: `phonepilot-relay.ppilot-2702dc.workers.dev`.
+
+Claude then controls the phone from the chat by running `phonectl.py`. Commands go through the shared Phone Pilot relay
+(a small Cloudflare Worker, [`relay-worker/`](relay-worker/README.md)) and are encrypted end to end with your pairing
+code, so the relay can't read or send anything. The pairing code stays the same until you tap "New pairing code". You
+pay nothing beyond your Claude plan. You can run your own relay instead (see `relay-worker/`) and type its address in
+the app; the older ntfy.sh relay and the Wi-Fi bridge + Termux tunnel still work too.
 
 **Have an API key?** The app can also run Claude on the phone itself ("Run a task here"). The rest of this guide (ADB, Appium, the Wi-Fi bridge) is for when a computer is available.
 
@@ -160,7 +172,7 @@ It works in three ways:
 Tools Claude gets: `get_screen` (short numbered list of the useful items), `screenshot`, `tap_id`, `tap_text`, `tap`, `long_press`, `swipe`, `scroll`, `type_text`, `press_button` (back/home/recents/notifications…), `list_apps`, `launch_app` (by name or package), `open_url`, `wait_for`, `wait_gone`, `wait`. From 0.7 every action returns the new screen; see "Phone Pilot 0.7" below.
 
 ### Install
-1. Copy `PhonePilot.apk` to the phone and open it (allow "install unknown apps" for your file manager/browser when asked).
+1. Download `PhonePilot.apk` on the phone from https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk and open it (allow "install unknown apps" for your file manager/browser when asked).
 2. **Android 13+ only:** sideloaded apps can't get accessibility access until you allow it. Settings → Apps → Phone Pilot → ⋮ (top right) → **Allow restricted settings**. (The ⋮ menu appears after you've tried to turn on the service once.)
 3. Open Phone Pilot → **Open Accessibility settings** → Installed apps / Downloaded apps → **Phone Pilot** → turn on.
 4. Get an API key at console.anthropic.com and paste it into the app (for mode 1 only). Default model is `claude-opus-5-5`; you can type another model id in the Model field (e.g. `claude-sonnet-5-5` or `claude-haiku-5-5` for cheaper runs).
@@ -190,7 +202,7 @@ The APK compiles and packages correctly. The agent loop was tested against a moc
 
 ### Phone Pilot 0.7: numbered items, waits and test scripts
 
-Needs the 0.7 app on the phone: `PhonePilot.apk` in this folder is 0.7. With an older app, `phonectl.py` still works but the new tools below answer "Unknown tool".
+Needs the 0.7 app or newer on the phone (get the newest from the Releases page). With an older app, `phonectl.py` still works but the new tools below answer "Unknown tool".
 
 **Updating to 0.7:** this build is signed with a new debug key (certificate SHA-256 `699d419c…658b55`), so Android won't install it over 0.6. Uninstall the old Phone Pilot first, install 0.7, then turn its accessibility service on again (and "Allow restricted settings" again on Android 13+). Later builds signed with the same keystore install as normal updates.
 

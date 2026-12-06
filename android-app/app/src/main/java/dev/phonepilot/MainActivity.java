@@ -167,6 +167,10 @@ public class MainActivity extends Activity {
             copy("Phone Pilot pairing", pairingText());
             toast("Copied. Paste it into your Claude chat.");
         } }));
+        TextView sharePill = pill("Share", new Runnable() { @Override public void run() { sharePairing(); } });
+        LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(-2, -2);
+        spl.leftMargin = dp(8);
+        codeCard.addView(sharePill, spl);
         root.addView(codeCard, margins(-1, 14));
 
         // ---- bridge address (only while the bridge is on)
@@ -335,12 +339,13 @@ public class MainActivity extends Activity {
         final PilotService s = PilotService.get();
         final boolean on = s != null && s.relay.isRunning();
         LinearLayout box = sheet("💬  Claude app",
-                "Claude in the Claude app sends commands through a relay server. Everything is encrypted "
-                + "with the pairing code. No API key needed.");
-        final EditText server = field(box, "Relay server", prefs.getString("relayServer", "https://ntfy.sh"),
-                "https://ntfy.sh", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        final EditText token = field(box, "Access token (optional)", prefs.getString("relayToken", ""),
-                "From a free ntfy.sh account; avoids the shared daily limit",
+                "Claude in the Claude app sends commands through the Phone Pilot relay. Everything is encrypted "
+                + "with the pairing code, so nobody else can read or send them. No account or API key needed.");
+        final EditText server = field(box, "Relay server", prefs.getString("relayServer", RelayClient.DEFAULT_SERVER),
+                "Leave as it is, or your own relay (relay-worker/ in the project)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        final EditText token = field(box, "Access token (only for an ntfy server)", prefs.getString("relayToken", ""),
+                "Leave empty for the Phone Pilot relay",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         final Runnable keep = new Runnable() { @Override public void run() {
             prefs.edit().putString("relayServer", server.getText().toString().trim())
@@ -595,9 +600,11 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ actions
 
     private String pairingText() {
-        String server = prefs.getString("relayServer", "https://ntfy.sh").trim();
+        String sv = prefs.getString("relayServer", RelayClient.DEFAULT_SERVER).trim();
         String t = prefs.getString("relayToken", "").trim();
-        return "phonepilot:" + server + (t.isEmpty() ? "" : "?auth=" + t) + "#" + prefs.getString("pairing", "");
+        if (RelayClient.isCf(sv)) return "phonepilot:" + (sv.startsWith("cf:") ? "" : "cf:") + sv.replaceAll("/+$", "")
+                + "#" + prefs.getString("pairing", "");      // Cloudflare relay: no access token
+        return "phonepilot:" + sv + (t.isEmpty() ? "" : "?auth=" + t) + "#" + prefs.getString("pairing", "");
     }
 
     /** The pairing code shortened for display, e.g. 3F9A·C21E…77B0. The Copy button copies all of it. */
@@ -613,6 +620,27 @@ public class MainActivity extends Activity {
         return "PHONE_URL=" + bridgeUrl() + "\nPHONE_TOKEN=" + prefs.getString("token", "");
     }
 
+    /**
+     * Relay mode keeps a connection open while other apps are in front. With battery optimisation on, Android cuts it
+     * ("Software caused connection abort"), so ask once to be left out of it. The system shows its own Allow / Deny dialog.
+     */
+    private void sharePairing() {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, "Phone Pilot pairing code (relay mode is on):\n" + pairingText());
+        startActivity(Intent.createChooser(send, "Send the pairing code to Claude"));
+    }
+
+    private void askBatteryExemption() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            toast("Set Phone Pilot's Battery to Unrestricted in App info, so the relay keeps working in the background.");
+        }
+    }
+
     private void toggleRelay() {
         PilotService s = PilotService.get();
         if (s == null) { needService(); return; }
@@ -620,10 +648,11 @@ public class MainActivity extends Activity {
             s.relay.stop();
         } else {
             try {
-                s.relay.start(prefs.getString("relayServer", "https://ntfy.sh").trim(), prefs.getString("pairing", ""),
+                s.relay.start(prefs.getString("relayServer", RelayClient.DEFAULT_SERVER).trim(), prefs.getString("pairing", ""),
                         prefs.getString("relayToken", "").trim());
                 toast("Relay on. Copy the pairing code into your Claude chat.");
             } catch (Exception e) { toast("Could not start: " + e.getMessage()); }
+            askBatteryExemption();
         }
         refresh();
     }

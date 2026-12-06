@@ -13,7 +13,7 @@ API key: it runs this script once per action.
     python phonectl.py run test.yaml            # replay a test script, no Claude needed
 
 PAIRING is the text the app shows, e.g. "phonepilot:https://ntfy.sh#3fa9..." or
-"bridge:https://ADDRESS#TOKEN". You can also put it in the PHONE_PAIRING environment variable and
+"bridge:https://ADDRESS#TOKEN" or, for the Cloudflare relay (relay-worker/), "phonepilot:cf:https://NAME.workers.dev#HEXKEY". You can also put it in the PHONE_PAIRING environment variable and
 pass "-" or leave it out.
 
 Arguments are JSON, or key=value pairs (values are read as JSON when they parse, else as text).
@@ -156,6 +156,32 @@ def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     raise SystemExit(f"No answer from the phone within {timeout:.0f}s. Is relay mode on and the phone online?")
 
 
+def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
+    """Cloudflare relay mode (relay-worker/): one POST that the Worker holds open until the phone has answered.
+    pairing = "phonepilot:cf:https://NAME.workers.dev#HEXKEY"; the Worker only ever sees encrypted text."""
+    server, key, _ = parse_pairing(pairing.strip().replace("phonepilot:cf:", "phonepilot:", 1))
+    req_id = secrets.token_hex(6)
+    body = encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode())
+    req = urllib.request.Request(f"{server}/ctl/{topic_id(key)}?wait={int(timeout)}", data=body.encode(), method="POST",
+                                 headers={"Content-Type": "text/plain", "User-Agent": "phonectl/1"})
+    try:
+        with _opener.open(req, timeout=timeout + 15) as r:
+            blob = r.read().decode().strip()
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode(errors="replace")[:200]
+        hint = {503: " (In Phone Pilot: is relay mode on, and is the phone online and unlocked?)",
+                429: " (Too many commands in the last minute; wait about 30 s.)",
+                403: " (Blocked before reaching the relay: check that this environment allows the relay's address.)"}.get(e.code, "")
+        raise SystemExit(f"Relay answered {e.code}: {msg}{hint}")
+    except urllib.error.URLError as e:
+        raise SystemExit(f"Could not reach the relay at {server}: {e.reason}. If this is a Claude cloud session, add the "
+                         f"relay's address ({urllib.parse.urlparse(server).hostname}) to the environment's allowed domains.")
+    res = json.loads(decrypt(key, blob))
+    if res.get("id") != req_id:
+        raise SystemExit("The relay returned the answer to a different command; try again.")
+    return res
+
+
 def call_bridge(target: str, name: str, args: dict, timeout: float = 90) -> dict:
     """Direct mode: talk to the app's Wi-Fi bridge, e.g. through a Cloudflare tunnel.
     target = "bridge:https://xyz.trycloudflare.com#BRIDGE_TOKEN"."""
@@ -176,17 +202,23 @@ def list_tools(pairing: str, timeout: float = 30) -> list:
         req = urllib.request.Request(url.rstrip("/") + "/tools", headers={"Authorization": f"Bearer {token}"})
         with _opener_for(url).open(req, timeout=timeout) as r:
             return json.loads(r.read())["tools"]
-    res = call(pairing, "_tools", {}, timeout)
+    res = transport(pairing)(pairing, "_tools", {}, timeout)
     if res.get("is_error"):
-        raise SystemExit("This Phone Pilot can't list its tools over the relay; update it to 0.13 or newer.")
+        raise SystemExit("This Phone Pilot can't list its tools over the relay; update it to 0.14 or newer.")
     return json.loads(result_text(res))
+
+
+def transport(pairing: str):
+    """The call function for the pairing text: Wi-Fi bridge, Cloudflare relay or ntfy relay."""
+    p = pairing.strip()
+    return call_bridge if p.startswith("bridge:") else call_cf if p.startswith("phonepilot:cf:") else call
 
 
 def send(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     """One tool call over whichever transport the pairing text names."""
     if name == "install_apk" and isinstance(args, dict):
         return install(pairing, args, timeout)
-    fn = call_bridge if pairing.strip().startswith("bridge:") else call
+    fn = transport(pairing)
     if name == "run_script" and isinstance(args, dict):
         # A saved script runs on the phone; each call waits up to ~70 s, so keep asking until it's done.
         res = fn(pairing, name, args, max(timeout, 100))
@@ -233,7 +265,7 @@ def install(pairing: str, args: dict, timeout: float = 90) -> dict:
         args["file"] = upload(pairing, os.path.expanduser(f))
     elif f and ("/" in f or f.lower().endswith((".apk", ".zip", ".apks")) and not f.startswith("up-")):
         raise SystemExit(f"No such file: {f}")
-    fn = call_bridge if pairing.strip().startswith("bridge:") else call
+    fn = transport(pairing)
     args.setdefault("wait", 60)
     res = fn(pairing, "install_apk", args, max(timeout, args["wait"] + 30))
     deadline = time.time() + 900

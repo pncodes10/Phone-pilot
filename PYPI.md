@@ -8,10 +8,11 @@ through and test the apps you build. No USB cable, ADB or root: the phone runs t
 
 ## Set up
 
-1. Install `PhonePilot.apk` from the [releases](https://github.com/pncodes10/Phone-pilot/releases) on the phone,
-   open it, and turn on its accessibility service.
-2. Turn on **Computer** (the Wi-Fi bridge) and copy the address it shows. From outside your Wi-Fi, run
-   `cloudflared tunnel --url http://localhost:8765` in Termux and use the tunnel address instead.
+1. Install the [newest `PhonePilot.apk`](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk)
+   on the phone, open it, and turn on its accessibility service.
+2. Either turn on **Claude app** (relay mode, works from anywhere) and tap **Share** to get the pairing code
+   (`phonepilot:cf:https://...#KEY`; needs `pip install "phone-pilot-mcp[relay]"`), or turn on **Computer** (the Wi-Fi
+   bridge) and copy the address it shows (`bridge:http://192.168.1.23:8765#TOKEN`).
 3. Add the server to your MCP client:
 
 ```bash
@@ -41,7 +42,7 @@ help with a ringing card, run several steps in one `batch`), plus:
 
 Optional settings: `PHONE_APP=com.example.app` (the phone refuses taps while another app is in front),
 `PHONE_TIMEOUT` (seconds per call, default 90), `PHONE_PAUSE_WAIT` (how long to wait while you have paused
-Phone Pilot, default 600). Relay mode (`phonepilot:...` codes) needs `pip install "phone-pilot-mcp[relay]"`.
+Phone Pilot, default 600). Relay mode (`phonepilot:...` codes) needs the `relay` extra: `uvx --from "phone-pilot-mcp[relay]" phone-pilot-mcp`.
 
 The package also installs `phonectl`, the same tools as a command line:
 `phonectl tap_text Edit + type_text x + tap_text Save` or `phonectl run test.yaml`.
