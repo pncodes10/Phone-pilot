@@ -34,10 +34,18 @@ final class Scripts {
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,59}");
     private static final Pattern VAR = Pattern.compile("\\$\\{([A-Za-z0-9_]+)\\}");
 
-    private final File dir;
+    private final Context ctx;
+    private File dir;
 
-    Scripts(Context c) {
-        dir = new File(c.getFilesDir(), "scripts");
+    /**
+     * Created while PilotService is being constructed, before Android attaches its context, so the
+     * files folder must only be looked up later (getFilesDir() here would crash the whole app).
+     */
+    Scripts(Context c) { ctx = c; }
+
+    private synchronized File dir() {
+        if (dir == null) dir = new File(ctx.getFilesDir(), "scripts");
+        return dir;
     }
 
     static String checkName(String name) {
@@ -47,7 +55,7 @@ final class Scripts {
         return n;
     }
 
-    private File file(String name) { return new File(dir, checkName(name) + ".json"); }
+    private File file(String name) { return new File(dir(), checkName(name) + ".json"); }
 
     synchronized boolean exists(String name) { return file(name).isFile(); }
 
@@ -70,11 +78,12 @@ final class Scripts {
     }
 
     synchronized void save(JSONObject s) throws IOException, JSONException {
+        File dir = dir();
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Can't create " + dir);
         File f = file(s.getString("name"));
         if (!f.isFile() && names().size() >= MAX)
             throw new IOException("There are already " + MAX + " saved scripts; delete some first.");
-        File tmp = new File(dir, f.getName() + ".tmp");
+        File tmp = new File(dir(), f.getName() + ".tmp");
         FileOutputStream out = new FileOutputStream(tmp);
         try {
             out.write(s.toString(1).getBytes(StandardCharsets.UTF_8));
@@ -88,7 +97,7 @@ final class Scripts {
 
     synchronized List<String> names() {
         List<String> out = new ArrayList<>();
-        String[] all = dir.list();
+        String[] all = dir().list();
         if (all == null) return out;
         Arrays.sort(all, String.CASE_INSENSITIVE_ORDER);
         for (String f : all) if (f.endsWith(".json")) out.add(f.substring(0, f.length() - 5));
