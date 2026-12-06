@@ -520,6 +520,9 @@ public final class DeviceTools {
                     o.dismiss = dismissList(in.optJSONArray("dismiss"));
                     o.keepGoing = in.optBoolean("keep_going", false);
                     o.inApp = in.optString("in_app", "").trim();
+                    // Stop on the phone cancels the batch that is running then, not every later one.
+                    // (No script can be running here: other commands are refused while one is.)
+                    scriptCancel = false;
                     Steps r = runSteps(in.optJSONArray("steps"), o);
                     return finish(r, "", in.optBoolean("observe", in.optBoolean("screen", true)));
                 }
