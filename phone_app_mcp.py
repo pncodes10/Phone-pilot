@@ -41,7 +41,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import phonectl  # noqa: E402
 
-__version__ = "0.18.0"
+__version__ = "0.19.0"
 PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 TIMEOUT = float(os.environ.get("PHONE_TIMEOUT", "90"))
 PAUSE_WAIT = float(os.environ.get("PHONE_PAUSE_WAIT", "600"))

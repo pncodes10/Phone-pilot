@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phone-pilot-mcp"
-version = "0.18.0"
+version = "0.19.0"
 description = "Let Claude and other AI agents drive and test apps on an Android phone through the Phone Pilot app (MCP server + CLI)."
 readme = "PYPI.md"
 license = "MIT"
@@ -19,7 +19,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-relay = ["cryptography"]   # only for relay mode (phonepilot:... codes); the Wi-Fi bridge needs nothing
+relay = ["cryptography>=41"]   # only for relay mode (phonepilot:... codes); the Wi-Fi bridge needs nothing
 yaml = ["pyyaml"]          # optional; test scripts also parse without it
 
 [project.scripts]

@@ -228,12 +228,16 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   Limit: PIN pads drawn as separate buttons (not a password field) can't be detected generically; the skill rule
   still applies there.
 
-### [ ] 2.5 Dependencies and packaging check (policy 5.G)
+### [x] 2.5 Dependencies and packaging check (policy 5.G)
 - `pyproject.toml`: confirm `cryptography` lower bound is current; `requires-python` ok.
 - Build locally: `python3 -m build` → `twine check dist/*`; install into a fresh venv and run
   `phone-pilot-mcp` (stdio `initialize` + `tools/list`) and `phonectl --help`.
 - Add `mcp-name: io.github.pncodes10/phone-pilot` line to `PYPI.md` (MCP Registry ownership check for PyPI).
 - Done when: wheel + sdist build clean, smoke test passes.
+- Status: done 2026-12-07. `cryptography>=41` lower bound for the `relay` extra. Wheel + sdist build, `twine check`
+  PASSED both; LICENSE in both; METADATA has `License-Expression: MIT` and the `mcp-name` line (already in PYPI.md).
+  Fresh venv `pip install wheel[relay]` → `phone-pilot-mcp` answers initialize (v0.18.0) + tools/list (4 tools
+  without a phone), `phonectl --help` works. Imports on Python 3.9 (uv); CI now runs checks on 3.9 and 3.12.
 
 ### [ ] 2.6 Release the app if Phase 2 changed it 🔒 GATE (release)
 - Only if 2.4 changed Java. Bump versionCode/versionName (build.gradle, build_apk.sh, RelayClient User-Agent),
@@ -337,3 +341,5 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 2.2 plugin userConfig for pairing code (sensitive) and app guard.
 - 2026-12-07: 2.3 tool descriptions reviewed; server-side fixes; app-side notes for 2.6.
 - 2026-12-07: 2.4 password-field refusal coded (app), pending release + phone test.
+- 2026-12-07: owner away; asked Claude to carry on through the whole plan and keep a pending list for them (see "Pending for the owner" at the end).
+- 2026-12-07: 2.5 packaging check passed.
