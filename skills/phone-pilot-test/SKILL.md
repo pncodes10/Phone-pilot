@@ -13,6 +13,8 @@ Source: https://github.com/pncodes10/Phone-pilot. The newest app is always at ht
 
 **If you already have phone tools** (from the Phone Pilot MCP server, e.g. `get_screen`, `tap_text`, `batch`, `set_pairing`), call them directly instead of `phonectl`: same names and arguments, `batch` takes `steps=[{"name":"tap_text","input":{"text":"Save"}}, ...]`, and `set_pairing` takes the pairing code or bridge address the user gives you. Everything below applies the same way.
 
+**Save what you may need again.** Whenever there is any possibility that you (or another agent) will need the same steps again (the task will be repeated, you'll check the same screen after each build, the user may ask for it again), group the commands into a script and save it on the phone: once a chain works, send the same chain again with `--save-as NAME --description "..."` added (that saves it instead of running it), and from then on use `$C run_script NAME` (one call) instead of sending the steps again. Start with `$C list_scripts`, because a script for the flow may already exist. Details in section 3b.
+
 ## 0. Tell the user the process first
 
 Before you start (and whenever you don't yet have a working pairing code), tell the user these steps in plain words, as a short numbered list:
