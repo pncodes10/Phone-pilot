@@ -785,7 +785,7 @@ def main() -> None:
     ap.add_argument("--description", default="", help="with --save-as: what the script does and where it ends")
     ap.add_argument("--screen", action="store_true",
                     help="after the action, also return the new screen (actions do this by default from 0.7)")
-    a = ap.parse_args(argv)
+    a = ap.parse_intermixed_args(argv)
     pairing = env_pairing if a.pairing == "-" else a.pairing
     if not pairing:
         raise SystemExit("No pairing: pass it first or set PHONE_PAIRING.")
