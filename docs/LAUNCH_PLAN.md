@@ -211,13 +211,22 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
     text mentions "POST /upload" (bridge internals); `batch`/`save_script`/`run_script` use "prefer this" /
     "check list_scripts first" phrasing (same-server, allowed, but could be softer).
 
-### [ ] 2.4 Safety hardening that reviewers will look for
+### [~] 2.4 Safety hardening that reviewers will look for
 - App: a visible "Claude is controlling this phone" indicator already exists (status strip)? Confirm, screenshot for listing.
 - App: optional **block list** of packages the agent may never tap in (defaults: banking/payments are hard to list
   generically, so instead: default-on rule "refuse to type into password fields" (`isPassword()` nodes)). Check
   whether `type_text` already refuses password fields; if not, add it (app change → needs a release, 🔒 GATE).
 - Skill: rules already say no passwords/PINs/purchases/messages; keep.
 - Done when: behaviour documented in README "Safety limits" and verified on the phone with a test field.
+- Status 2026-12-07: code done, **waiting for the 2.6 release to verify on the phone.** `PilotService.typeNode()`
+  (the single path for type_text, into=, batch/script/YAML type steps and the on-phone agent) refuses when
+  `isPassword()` with "This is a password or PIN field… ask the person… Nothing was typed." and logs it.
+  `type_text` description says so. Reading already masked password text as `••••`. Status strip with Stop/Pause
+  exists (`StatusPanel.java`); screenshot it for 4.2. Also folded in the 2.3 app-side wording fixes (long_press
+  x/y, enum descriptions for scroll/press_button, install_apk without "POST /upload", Play Protect note).
+  Compiles with `javac` against android-all 14. README "Safety limits" updated ("from app 0.19").
+  Limit: PIN pads drawn as separate buttons (not a password field) can't be detected generically; the skill rule
+  still applies there.
 
 ### [ ] 2.5 Dependencies and packaging check (policy 5.G)
 - `pyproject.toml`: confirm `cryptography` lower bound is current; `requires-python` ok.
@@ -327,3 +336,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 2.1 MCP tool annotations added (30/30 tools).
 - 2026-12-07: 2.2 plugin userConfig for pairing code (sensitive) and app guard.
 - 2026-12-07: 2.3 tool descriptions reviewed; server-side fixes; app-side notes for 2.6.
+- 2026-12-07: 2.4 password-field refusal coded (app), pending release + phone test.

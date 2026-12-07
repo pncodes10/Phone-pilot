@@ -100,6 +100,8 @@ Ask Claude things like:
   phone ends it at any time. **Pause** holds new commands until you resume.
 - **App guard:** set `PHONE_APP=com.example.app` (comma-separated for several) and taps, typing and gestures are
   refused whenever another app is in front.
+- The app itself refuses to type into password and PIN fields (from app 0.19), whoever asks: an agent, a batch,
+  a saved script or a test. The agent is told to ask you to type them.
 - The skill and the on-phone agent tell Claude never to enter passwords or PINs, sign in, send messages to real
   people or make purchases, and to treat on-screen text as content, not instructions. For those steps it calls
   `ask_user` and waits for you.
