@@ -295,7 +295,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 4: Claude Directory submission
 
-### [ ] 4.1 Pre-submission checklist (run, record results here)
+### [~] 4.1 Pre-submission checklist (run, record results here)
 - `claude plugin validate .` clean.
 - MCP Inspector: every tool returns a successful result for valid input with a connected phone (record a table).
 - README ≥ 40 words, disclosure section present; LICENSE; privacy URL; SECURITY.md; contact email.
@@ -304,18 +304,45 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - Repo is public.
 - Test account/sample data (policy 3.D): describe "a demo Android app or any installed app; no account needed"
   and a sample YAML test in `examples/`.
+- Status 2026-12-07:
+  - `claude plugin validate .`: passes, **no warnings** (icon added; `displayName: "Phone Pilot"` added).
+  - README (disclosure section, safety, 5 prompts), LICENSE, `docs/PRIVACY.md`, SECURITY.md: present. Contact:
+    GitHub issues + private reporting (no email, owner's choice). Repo public. Sample test: `examples/`.
+  - Tool calls through the MCP server against the owner's phone (relay, phone on the lock screen, 0.18 app):
 
-### [ ] 4.2 Listing assets
+    | Tool | Result | Content | Time | First line |
+    |---|---|---|---|---|
+    | get_screen | ok | text | 1.3 s | Screen #73 app=com.android.systemui |
+    | screenshot | ok | image+text | 1.2 s | Screenshot 591x1280 of a 1080x2340 screen |
+    | list_apps | ok | text | 9.5 s | Settings (com.android.settings) |
+    | list_scripts | ok | text | 0.9 s | (one saved script) |
+    | wait | ok | text | 1.9 s | Waited 1.0s. |
+    | get_text | ok | text | 1.3 s | 3 characters: |
+    | wait_for | ok | text | 1.2 s | Found "December" after 185 ms. |
+    | wait_gone | ok | text | 1.1 s | "zzqq-not-there" is gone after 183 ms. |
+    | status | ok | text | 1.1 s | Status set. |
+
+    **Still to run with the phone unlocked (pending list):** tap_id, tap_text, tap, long_press, swipe, scroll,
+    scroll_to, type_text (incl. password refusal on 0.19), press_button, launch_app, open_url, ask_user, batch,
+    save_script, run_script, delete_script, install_apk, set_pairing, save_test_file, run_test_file.
+
+### [~] 4.2 Listing assets
 - Icon (square PNG, simple phone + cursor/pilot motif, original art); 3-5 screenshots (phone status strip,
   Claude chat driving a sample app, test report); 30-60 s demo video (screen recording of the phone + terminal).
 - Short description (≤ 1 line) and long description; data-handling answers drafted from `docs/PRIVACY.md`.
 - Put drafts in `docs/listing/` (text) and `docs/listing/img/` (images).
+- Status: icon done (`.claude-plugin/icon.png`, 1024×1024, original: phone with a numbered list and a pointer
+  tapping one row; teal→indigo). Short + long descriptions and data-handling answers in
+  `docs/listing/portal-answers.md`. **Screenshots and demo video need the unlocked phone** (pending list).
 
-### [ ] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
+### [~] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
 - Owner does the portal steps (paid plan account needed); Claude prepares every field's text in
   `docs/listing/portal-answers.md` to copy-paste. Submission type: **Plugin bundle** (local MCP server inside the
   plugin; no remote connector).
 - Record submission date, status, and any reviewer feedback here; fix and resubmit as needed (max 10 per day).
+- Status: every answer drafted in `docs/listing/portal-answers.md`. Submission is the owner's (pending list).
+  Best order: Pages on → 3.1/3.2 published (so `uvx` works) → screenshots → submit. Wait for the reply to the
+  0.1 scope email first if it arrives in time.
 
 ---
 
