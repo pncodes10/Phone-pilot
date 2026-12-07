@@ -148,7 +148,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 2: Directory-compliance code changes
 
-### [ ] 2.1 MCP tool annotations (policy 5.E: `title`, `readOnlyHint`, `destructiveHint`)
+### [x] 2.1 MCP tool annotations (policy 5.E: `title`, `readOnlyHint`, `destructiveHint`)
 - Tools come from the phone at runtime (`phone.fetch_tools()`), so add a static table in `phone_app_mcp.py`
   applied in `mcp_tool()` (no app release needed). Unknown tools default to `destructiveHint: true`.
 - Classification:
@@ -163,6 +163,13 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - Optionally also emit `annotations` from the app's tool list later (app release), but the static table is the source.
 - Done when: a local JSON-RPC test (`tools/list` over stdio with no phone) shows annotations; MCP Inspector
   (`npx @modelcontextprotocol/inspector python3 phone_app_mcp.py`) lists them.
+- Status: done 2026-12-07. `TOOL_HINTS` table + `tool_annotations()` in `phone_app_mcp.py`; `mcp_tool()` now emits
+  `title` and `annotations` (`title`, `readOnlyHint`, `destructiveHint` for non-read tools, `openWorldHint` true
+  only for `open_url` and `install_apk`). Classification as planned. Verified with `tools/list` over stdio: no
+  phone → 4 tools annotated; owner's phone over the relay → all 30 annotated, none on the fallback.
+  `scripts/check_tool_hints.py` (in CI) fails if a `DeviceTools.java` tool has no entry. Inspector run skipped
+  (stdio test covers the same output). Note for reviewers: taps are marked non-destructive by themselves, though a
+  tap on an app's Delete button can still delete; the skill's rules and `PHONE_APP` guard cover that.
 
 ### [ ] 2.2 Pairing code via plugin `userConfig` (sensitive), not read from the environment
 - In `.claude-plugin/plugin.json` add `userConfig.pairing` `{ "type": "string", "sensitive": true, "title": "Pairing code",
@@ -294,3 +301,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 1.5 landing page added; main fast-forwarded; Pages to be enabled by owner.
 - 2026-12-07: 1.6 README rewritten; old content in docs/advanced.md.
 - 2026-12-07: 1.7 versions aligned at 0.18.0 + CI checks. Phase 1 done except owner settings (Pages, private reporting).
+- 2026-12-07: 2.1 MCP tool annotations added (30/30 tools).

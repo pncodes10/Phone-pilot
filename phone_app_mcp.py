@@ -90,6 +90,51 @@ LOCAL_TOOLS = [
 ]
 LOCAL_NAMES = {t["name"] for t in LOCAL_TOOLS}
 
+# MCP tool annotations. The phone sends its tool list at runtime, so the hints live here, keyed by tool name.
+# "read" only reads the phone; "act" changes what is on screen but not stored data by itself; "risky" can type,
+# install, save/delete scripts or run any sequence of steps. Tools not listed are treated as risky.
+# Values: (title, kind, open_world)
+TOOL_HINTS = {
+    "get_screen": ("Read screen", "read", False),
+    "get_text": ("Read full text of an item", "read", False),
+    "screenshot": ("Take screenshot", "read", False),
+    "list_apps": ("List installed apps", "read", False),
+    "list_scripts": ("List saved scripts", "read", False),
+    "wait": ("Wait", "read", False),
+    "wait_for": ("Wait for text to appear", "read", False),
+    "wait_gone": ("Wait for text to disappear", "read", False),
+    "tap": ("Tap at position", "act", False),
+    "tap_id": ("Tap numbered item", "act", False),
+    "tap_text": ("Tap item by text", "act", False),
+    "tap_element": ("Tap numbered item", "act", False),
+    "long_press": ("Long press", "act", False),
+    "swipe": ("Swipe", "act", False),
+    "scroll": ("Scroll", "act", False),
+    "scroll_to": ("Scroll to item", "act", False),
+    "press_button": ("Press system button", "act", False),
+    "launch_app": ("Open app", "act", False),
+    "open_url": ("Open link", "act", True),
+    "status": ("Show status on phone", "act", False),
+    "ask_user": ("Ask the person for help", "act", False),
+    "set_pairing": ("Connect to phone", "act", False),
+    "type_text": ("Type text", "risky", False),
+    "install_apk": ("Install app build", "risky", True),
+    "save_script": ("Save script on phone", "risky", False),
+    "delete_script": ("Delete saved script", "risky", False),
+    "run_script": ("Run saved script", "risky", False),
+    "batch": ("Run several steps", "risky", False),
+    "save_test_file": ("Save test file on phone", "risky", False),
+    "run_test_file": ("Run YAML test file", "risky", False),
+}
+
+
+def tool_annotations(name: str) -> dict:
+    title, kind, open_world = TOOL_HINTS.get(name, (name.replace("_", " ").capitalize(), "risky", True))
+    ann = {"title": title, "readOnlyHint": kind == "read", "openWorldHint": open_world}
+    if kind != "read":
+        ann["destructiveHint"] = kind == "risky"
+    return ann
+
 
 class Phone:
     def __init__(self) -> None:
@@ -132,8 +177,10 @@ def write(msg: dict) -> None:
 
 
 def mcp_tool(t: dict) -> dict:
-    return {"name": t["name"], "description": t.get("description", ""),
-            "inputSchema": t.get("input_schema") or {"type": "object", "properties": {}}}
+    ann = tool_annotations(t["name"])
+    return {"name": t["name"], "title": ann["title"], "description": t.get("description", ""),
+            "inputSchema": t.get("input_schema") or {"type": "object", "properties": {}},
+            "annotations": ann}
 
 
 def to_mcp(res: dict) -> dict:

@@ -20,5 +20,7 @@ jobs:
         run: python3 scripts/check_versions.py
       - name: Plugin file limits
         run: python3 scripts/check_plugin_files.py
+      - name: Every tool has MCP annotations
+        run: python3 scripts/check_tool_hints.py
       - name: Python files compile
         run: python3 -m py_compile phone_app_mcp.py phonectl.py android_mcp.py
