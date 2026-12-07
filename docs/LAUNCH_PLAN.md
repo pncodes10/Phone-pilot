@@ -114,7 +114,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   https://pncodes10.github.io/Phone-pilot/ and https://pncodes10.github.io/Phone-pilot/PRIVACY.html
   (GIFs/screens for the landing page come with 5.1.)
 
-### [ ] 1.6 README rewrite for the listing (≥ 40 words, shown as listing description)
+### [x] 1.6 README rewrite for the listing (≥ 40 words, shown as listing description)
 - Current README is a long history ("Option A/B/C", version-by-version notes). Restructure:
   1. One-paragraph pitch + 20 s GIF placeholder.
   2. Quick start: install app (APK link), allow accessibility (+ "restricted settings" step on Android 13+),
@@ -128,6 +128,11 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   6. Links: privacy, security, licence, troubleshooting.
 - Move old content to `docs/history.md` / `docs/advanced.md` (ADB `android_mcp.py` option, self-hosted relay).
 - Done when: README < ~200 lines, all links resolve (`grep -o "](.*)"` and check files exist).
+- Status: done 2026-12-07. README is ~120 lines: pitch, quick start (APK, restricted settings, plugin, other
+  clients from a checkout since PyPI is not live yet), 5 example prompts, what it can do, "what it runs, sends and
+  fetches" (incl. on-phone agent → api.anthropic.com), safety limits, links. Old README lines 18-303 moved verbatim
+  to `docs/advanced.md` (relay-worker link fixed). All relative links checked. **After 3.1:** switch quick start
+  step 3 back to `uvx phone-pilot-mcp`.
 
 ### [ ] 1.7 Version alignment
 - Make plugin, marketplace entry, `pyproject.toml`, `server.json` (both `version` fields), `phone_app_mcp.__version__`
@@ -284,3 +289,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 1.3 SECURITY.md added; private reporting to be enabled by owner.
 - 2026-12-07: 1.4 privacy policy written.
 - 2026-12-07: 1.5 landing page added; main fast-forwarded; Pages to be enabled by owner.
+- 2026-12-07: 1.6 README rewritten; old content in docs/advanced.md.
