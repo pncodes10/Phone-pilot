@@ -775,7 +775,8 @@ def main() -> None:
                                  "commands with a lone + to send them as one batch: "
                                  "tap_text Edit + type_text x + tap_text Save")
     ap.add_argument("input", nargs="*", help="tool arguments as JSON, or key=value pairs")
-    ap.add_argument("--out", default="screenshot.jpg", help="where to save a screenshot")
+    ap.add_argument("--out", help="where to save a screenshot (default: phonepilot-screenshot.jpg in the "
+                                  "system temp folder, so nothing lands in your project)")
     ap.add_argument("--timeout", type=float, default=90)
     ap.add_argument("--dismiss", help='with + chains or batch: popups to close before each step, e.g. "Not now,Skip"')
     ap.add_argument("--keep-going", action="store_true", help="with + chains or batch: run every step even after a failure")
@@ -854,6 +855,9 @@ def main() -> None:
         res = {"content": [{"type": "text", "text": "\n".join(texts)}], "is_error": False}
     for block in res.get("content", []):
         if block.get("type") == "image":
+            if not a.out:
+                import tempfile
+                a.out = os.path.join(tempfile.gettempdir(), "phonepilot-screenshot.jpg")
             with open(a.out, "wb") as f:
                 f.write(base64.b64decode(block["source"]["data"]))
             print(f"[screenshot saved to {os.path.abspath(a.out)}]")
