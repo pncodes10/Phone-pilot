@@ -7,3 +7,6 @@ build/
 dist/
 relay-worker/.wrangler/
 relay-worker/node_modules/
+*.pyc
+.env
+*.apk

@@ -48,13 +48,20 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   warning is ICON_MISSING. **Note for 4.2: the listing icon is taken only the first time the plugin is saved in the
   portal, so `.claude-plugin/icon.png` (square PNG, 512-2048 px, < 2 MB) must exist before 4.3.**
 
-### [ ] 1.2 Repo hygiene
+### [x] 1.2 Repo hygiene
 - Remove tracked junk if tracked: `screenshot.jpg`, `__pycache__/` (check with `git ls-files`).
 - Add `.gitignore` entries if missing; make sure no secrets in history (`git log -p | grep -iE "phonepilot:cf|#[0-9a-f]{32}"`
   returns nothing sensitive; if it does, STOP and tell the owner, don't rewrite history without approval).
 - Check the plugin folder rules: ≤ 512 files, each non-image file ≤ 256 KiB, no binaries other than images/fonts
   (the APK is never committed; `android-app` contains only source). List anything that would be "held".
 - Done when: `git ls-files | wc -l` < 512 and a size check script prints no offenders.
+- Status: done 2026-12-07. `screenshot.jpg` and `__pycache__` were not tracked (already ignored); added `*.pyc`,
+  `.env`, `*.apk` to `.gitignore`. History scan: no pairing keys, tunnel tokens, keystores or passwords (CI reads
+  the keystore from secrets); the only 64-hex strings are file names of local wrangler test state removed earlier.
+  New `scripts/check_plugin_files.py`: 48 files, none over 256 KiB. **One binary:**
+  `android-app/gradle/wrapper/gradle-wrapper.jar` (whitelisted in the script for now). If review objects, drop it
+  and have CI use `gradle/actions/setup-gradle` with the version from `gradle-wrapper.properties` (needs a CI
+  test build, so a GATE). Decide before 4.3.
 
 ### [ ] 1.3 SECURITY.md + support channel
 - `SECURITY.md`: how to report a vulnerability (GitHub private vulnerability reporting → enable it in repo
@@ -251,3 +258,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 0.1 draft committed; not sent yet.
 - 2026-12-07: 1.1 MIT licence added.
 - 2026-12-07: 0.1 scope email sent to directory@anthropic.com; awaiting reply.
+- 2026-12-07: 1.2 hygiene done; gradle-wrapper.jar flagged.
