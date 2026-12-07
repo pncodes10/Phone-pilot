@@ -171,7 +171,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   (stdio test covers the same output). Note for reviewers: taps are marked non-destructive by themselves, though a
   tap on an app's Delete button can still delete; the skill's rules and `PHONE_APP` guard cover that.
 
-### [ ] 2.2 Pairing code via plugin `userConfig` (sensitive), not read from the environment
+### [x] 2.2 Pairing code via plugin `userConfig` (sensitive), not read from the environment
 - In `.claude-plugin/plugin.json` add `userConfig.pairing` `{ "type": "string", "sensitive": true, "title": "Pairing code",
   "description": "From the app: Start relay mode → Share pairing code", "required": false }` and
   `userConfig.app` (optional package guard, not sensitive). Pass them to the server with the plugin's
@@ -181,6 +181,14 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   Keep the `set_pairing` tool (user pastes code in chat → session only, not saved).
 - Done when: `claude plugin validate .` passes; installing the plugin locally prompts for the code; the MCP
   server connects with it.
+- Status: done 2026-12-07. `userConfig.pairing` (sensitive, optional, default "") and `userConfig.app` (optional)
+  → env `PHONE_PILOT_PAIRING` / `PHONE_PILOT_APP` via `${user_config.*}`. Server's new `setting()` prefers those,
+  falls back to `PHONE_PAIRING` / `PHONE_APP`, ignores an unfilled `${...}` placeholder. Tested locally with a
+  dummy value (never the real code): `plugin install --config` → server used it; no config → "Not connected… call
+  set_pairing"; no config + shell `PHONE_PAIRING` → used. The interactive prompt itself can't run in this
+  container (docs: shown by `/plugin install` / enable in a session); `claude plugin configure` lists both options.
+  Note: emptying a sensitive value with `configure --values-stdin '{"pairing":""}'` did not clear it; uninstall or
+  `/plugin configure` does. README quick start updated.
 
 ### [ ] 2.3 Tool-description audit (policy 2.B, 2.D, 2.G)
 - Read every tool description (phone side `DeviceTools.java` + local tools). Remove anything that tells Claude to
@@ -302,3 +310,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 1.6 README rewritten; old content in docs/advanced.md.
 - 2026-12-07: 1.7 versions aligned at 0.18.0 + CI checks. Phase 1 done except owner settings (Pages, private reporting).
 - 2026-12-07: 2.1 MCP tool annotations added (30/30 tools).
+- 2026-12-07: 2.2 plugin userConfig for pairing code (sensitive) and app guard.

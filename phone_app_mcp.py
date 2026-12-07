@@ -12,7 +12,9 @@ On the computer:
     # or, from a checkout:  -- python /path/to/phone_app_mcp.py
 
 PHONE_PAIRING is either "bridge:URL#TOKEN" or the relay code "phonepilot:...#KEY". The older
-PHONE_URL + PHONE_TOKEN pair still works. Optional: PHONE_APP=com.example.app (comma-separated) makes
+PHONE_URL + PHONE_TOKEN pair still works. As a Claude Code plugin, the pairing code and app guard are plugin
+settings (asked for when the plugin is enabled, the code stored in secure storage) and arrive as PHONE_PILOT_PAIRING
+and PHONE_PILOT_APP, which win over PHONE_PAIRING / PHONE_APP when set. Optional: PHONE_APP=com.example.app (comma-separated) makes
 the phone refuse taps and typing while another app is in front.
 
 The tool list comes from the phone, so it always matches the app version. This server adds:
@@ -136,9 +138,23 @@ def tool_annotations(name: str) -> dict:
     return ann
 
 
+def setting(name: str) -> str:
+    """A setting from the plugin's user config (PHONE_PILOT_<NAME>) or else the environment (PHONE_<NAME>).
+
+    The Claude Code plugin passes its settings as PHONE_PILOT_PAIRING / PHONE_PILOT_APP, so a value set in the
+    plugin wins and an empty one falls back to the user's own PHONE_PAIRING / PHONE_APP. A placeholder that was
+    not filled in (it starts with "${") counts as empty.
+    """
+    for key in ("PHONE_PILOT_" + name, "PHONE_" + name):
+        v = os.environ.get(key, "").strip()
+        if v and not v.startswith("${"):
+            return v
+    return ""
+
+
 class Phone:
     def __init__(self) -> None:
-        p = os.environ.get("PHONE_PAIRING", "").strip()
+        p = setting("PAIRING")
         if not p and os.environ.get("PHONE_URL") and os.environ.get("PHONE_TOKEN"):
             p = "bridge:" + os.environ["PHONE_URL"].rstrip("/") + "#" + os.environ["PHONE_TOKEN"].strip()
         self.pairing = p
@@ -251,7 +267,7 @@ def call_tool(name: str, args: dict) -> dict:
                 code = phonectl.run_script(phone.need(), path, bool(args.get("keep_going")), None, TIMEOUT)
             return text_result(buf.getvalue(), code != 0)
         pairing = phone.need()
-        guard = os.environ.get("PHONE_APP", "").strip()
+        guard = setting("APP")
         if guard and name not in ("get_screen", "screenshot", "status", "ask_user", "list_apps", "launch_app",
                                   "get_text", "wait", "install_apk") and not name.endswith("_script") \
                 and "in_app" not in args:

@@ -28,8 +28,11 @@ Phone Pilot is an independent project. It is not made or endorsed by Anthropic o
 /plugin install phone-pilot --marketplace pncodes10/Phone-pilot
 ```
 On older Claude Code: `/plugin marketplace add pncodes10/Phone-pilot`, then `/plugin install phone-pilot@phone-pilot`.
-Set `PHONE_PAIRING` to the pairing code (`phonepilot:cf:https://...#KEY`) or bridge address
-(`bridge:http://PHONE-IP:8765#TOKEN`) before starting Claude, or give it to Claude when it asks. Relay mode needs
+When you install it, Claude Code asks for two optional settings: the **pairing code** (`phonepilot:cf:https://...#KEY`)
+or bridge address (`bridge:http://PHONE-IP:8765#TOKEN`), kept in secure storage, and **apps to allow**
+(e.g. `com.example.app`; leave empty for any app). Change them later with `/plugin configure phone-pilot@phone-pilot`.
+You can also leave them empty and give the code to Claude when it asks (kept for that session only), or set
+`PHONE_PAIRING` / `PHONE_APP` in your environment. Relay mode needs
 `pip install cryptography`. In a cloud session (claude.ai/code), allow the relay host
 `phonepilot-relay.ppilot-2702dc.workers.dev` once in the environment's network settings.
 

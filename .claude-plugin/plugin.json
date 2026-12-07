@@ -2,17 +2,48 @@
   "name": "phone-pilot",
   "version": "0.18.0",
   "description": "Drive and test apps on your Android phone through the Phone Pilot app: an MCP server with the phone's tools, plus a skill with tips for testing apps fast.",
-  "author": { "name": "pncodes10", "url": "https://github.com/pncodes10" },
+  "author": {
+    "name": "pncodes10",
+    "url": "https://github.com/pncodes10"
+  },
   "homepage": "https://github.com/pncodes10/Phone-pilot",
   "repository": "https://github.com/pncodes10/Phone-pilot",
   "license": "MIT",
-  "keywords": ["android", "phone", "testing", "mcp", "automation"],
+  "keywords": [
+    "android",
+    "phone",
+    "testing",
+    "mcp",
+    "automation"
+  ],
   "skills": "./skills/",
+  "userConfig": {
+    "pairing": {
+      "type": "string",
+      "title": "Phone Pilot pairing code",
+      "description": "Optional. In the Phone Pilot app turn on Claude app (relay mode) and tap Share, or turn on Computer and copy the bridge address. Leave empty to give it to Claude in the chat instead (kept for that session only).",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "app": {
+      "type": "string",
+      "title": "Only act in these apps (optional)",
+      "description": "Package names, comma-separated, e.g. com.example.app. When set, taps, typing and gestures are refused whenever another app is in front. Leave empty to allow any app.",
+      "required": false,
+      "default": ""
+    }
+  },
   "mcpServers": {
     "phone": {
       "command": "python3",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/phone_app_mcp.py"],
-      "env": { "PHONE_PAIRING": "${PHONE_PAIRING:-}", "PHONE_APP": "${PHONE_APP:-}" }
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/phone_app_mcp.py"
+      ],
+      "env": {
+        "PHONE_PILOT_PAIRING": "${user_config.pairing}",
+        "PHONE_PILOT_APP": "${user_config.app}"
+      }
     }
   }
 }
