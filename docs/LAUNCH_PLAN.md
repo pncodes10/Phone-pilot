@@ -1,0 +1,244 @@
+# Phone Pilot: launch plan (official listing + promotion)
+
+**How to use this file.** Work through the steps **in order, one at a time**. After each step, update its status
+here (`[ ]` → `[x]`, plus a one-line note) and commit it with the work. Stop and ask the owner for a go-ahead
+before starting the next step. Steps marked **🔒 GATE** are outward-facing (publishing, emailing, releasing) and
+need an explicit "yes" for that specific action, even if earlier steps were approved.
+
+Branch: `claude/phone-pilot-improvements-jng0lr` (fast-forward to `main` only when a release is approved).
+
+Standing rules (apply to every step):
+- Never write the pairing code, tunnel address token or relay key into any file, commit, issue or memory.
+- Keystore stays out of the repo; releases are signed by CI (`.github/workflows/build-apk.yml`) from repo secrets.
+- Don't imply Anthropic endorsement anywhere ("official", "by Anthropic", "Claude's phone app" etc.).
+- Skill text stays about using the app plus tips; no app-specific (e.g. Netflix) instructions.
+- Local Java check: `javac -source 8 -target 8 -nowarn -cp <android-all.jar> -d <out> dev/phonepilot/*.java`
+  from `android-app/app/src/main/java` (android-all.jar must be fetched again in a new container).
+
+Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI package and `server.json` still say
+**0.14.0**. No LICENSE, no privacy policy, no MCP tool annotations, package **not on PyPI** (404).
+
+---
+
+## Phase 0: Scope check with Anthropic (do first, it can take time)
+
+### [ ] 0.1 Draft the scope email to the directory team 🔒 GATE (sending)
+- Write `docs/outreach/directory-scope-email.md`: 150-250 words to directory@anthropic.com.
+- Content: what Phone Pilot is (Android accessibility-service app + local MCP server + skill, used to test apps
+  the user is building on their own phone); how it connects (Wi-Fi bridge, or a developer-run Cloudflare Worker
+  relay that only forwards AES-256-GCM encrypted messages and stores nothing); the safety limits (app guard
+  `PHONE_APP`, no passwords/PINs/purchases/messages, `ask_user` hand-off, Stop button on the phone, user starts each
+  session); the question: "Is this in scope for the directory, and is there anything we should change first?"
+- Owner sends it from their own account (Claude does not send email). Record the reply here.
+- Done when: draft committed; owner has sent it (note date).
+
+---
+
+## Phase 1: Repo housekeeping (no outward-facing actions)
+
+### [ ] 1.1 Licence
+- Ask owner: MIT (recommended, simplest) or Apache-2.0.
+- Add `LICENSE` at repo root (plugin folder = repo root, `source: "./"`).
+- Add `"license": "MIT"` to `.claude-plugin/plugin.json`, `license = "MIT"` + classifier to `pyproject.toml`.
+- Done when: `claude plugin validate .` passes and no "License missing".
+
+### [ ] 1.2 Repo hygiene
+- Remove tracked junk if tracked: `screenshot.jpg`, `__pycache__/` (check with `git ls-files`).
+- Add `.gitignore` entries if missing; make sure no secrets in history (`git log -p | grep -iE "phonepilot:cf|#[0-9a-f]{32}"`
+  returns nothing sensitive; if it does, STOP and tell the owner, don't rewrite history without approval).
+- Check the plugin folder rules: ≤ 512 files, each non-image file ≤ 256 KiB, no binaries other than images/fonts
+  (the APK is never committed; `android-app` contains only source). List anything that would be "held".
+- Done when: `git ls-files | wc -l` < 512 and a size check script prints no offenders.
+
+### [ ] 1.3 SECURITY.md + support channel
+- `SECURITY.md`: how to report a vulnerability (GitHub private vulnerability reporting → enable it in repo
+  settings: owner does this in the web UI), what's in scope (app, relay worker, MCP server, phonectl), expected
+  response time (e.g. 7 days).
+- Ask owner for a public contact email for the listing (don't use any email from context without asking).
+- Done when: file committed; owner confirms private reporting is enabled.
+
+### [ ] 1.4 Privacy policy
+- `docs/PRIVACY.md` (also published as a page, see 1.5). Plain language, must cover:
+  - What the app reads: on-screen text/UI tree, screenshots, app list, installed-app logs; only when a command asks.
+  - Where it goes: from phone → (Wi-Fi bridge on the LAN | tunnel | relay Worker) → the user's computer/agent → the
+    AI model the user chose. The relay sees only encrypted bytes + room id (hash of key) + timing/size; holds
+    nothing after delivery; rate limits per room.
+  - Retention: app keeps saved scripts and settings locally; the relay keeps nothing; Cloudflare's standard request
+    logs (link Cloudflare's privacy policy); no analytics, no accounts.
+  - Self-updater: the app contacts github.com (releases) to check for updates; what it sends (a normal HTTPS GET).
+  - Third parties' data: screens can show other people's data; the user is responsible; agents are told not to
+    send messages etc.
+  - Not for under-18s? (ask owner) ; contact address (from 1.3).
+- Verify every claim against the code (`relay-worker/worker.js`, `RelayClient.java`, `Updater.java`,
+  `DeviceTools.java`) before committing; fix the policy, not the facts.
+- Done when: committed and each claim has a code reference in a reviewer note at the bottom of this step.
+
+### [ ] 1.5 Hosted pages for the privacy policy and landing page
+- Enable GitHub Pages from `/docs` on `main` (owner clicks it in repo Settings → Pages) **or** keep the GitHub
+  blob URL of `docs/PRIVACY.md` (acceptable as a "clear, accessible link").
+- Add `docs/index.md` short landing page (what it is, 3 GIFs/screens, install links, privacy link).
+- Done when: the privacy URL opens without sign-in.
+
+### [ ] 1.6 README rewrite for the listing (≥ 40 words, shown as listing description)
+- Current README is a long history ("Option A/B/C", version-by-version notes). Restructure:
+  1. One-paragraph pitch + 20 s GIF placeholder.
+  2. Quick start: install app (APK link), allow accessibility (+ "restricted settings" step on Android 13+),
+     tap **Start relay mode**, share code; then `/plugin marketplace add pncodes10/Phone-pilot` +
+     `/plugin install phone-pilot@phone-pilot`; or `claude mcp add ... uvx phone-pilot-mcp`.
+  3. **What it runs, sends and fetches** (required by the security scan): local Python MCP server; network
+     destinations (relay host, optional bridge/tunnel URL, github.com for APK/updates); nothing else.
+  4. Safety limits and what agents won't do.
+  5. Three+ example prompts (policy 3.E), e.g. "Open my app com.x, add a note, tell me how long each screen takes",
+     "Install app-debug.apk and check the login screen loads", "Run my saved smoke test after every build".
+  6. Links: privacy, security, licence, troubleshooting.
+- Move old content to `docs/history.md` / `docs/advanced.md` (ADB `android_mcp.py` option, self-hosted relay).
+- Done when: README < ~200 lines, all links resolve (`grep -o "](.*)"` and check files exist).
+
+### [ ] 1.7 Version alignment
+- Make plugin, marketplace entry, `pyproject.toml`, `server.json` (both `version` fields), `phone_app_mcp.__version__`
+  the same version, e.g. **0.18.0** (or 0.19.0 if code changes land in Phase 2 first; decide when here).
+- Add a tiny check script `scripts/check_versions.py` (prints mismatch, exit 1) and run it in CI (new job in
+  `.github/workflows`, runs on push; no secrets).
+- Done when: script passes locally.
+
+---
+
+## Phase 2: Directory-compliance code changes
+
+### [ ] 2.1 MCP tool annotations (policy 5.E: `title`, `readOnlyHint`, `destructiveHint`)
+- Tools come from the phone at runtime (`phone.fetch_tools()`), so add a static table in `phone_app_mcp.py`
+  applied in `mcp_tool()` (no app release needed). Unknown tools default to `destructiveHint: true`.
+- Classification:
+  - read-only (`readOnlyHint: true`): `get_screen`, `get_text`, `screenshot`, `list_apps`, `list_scripts`,
+    `wait`, `wait_for`, `wait_gone`.
+  - changes phone state but not data (`readOnlyHint: false`, `destructiveHint: false`): `tap`, `tap_id`,
+    `tap_text`, `tap_element`, `long_press`, `swipe`, `scroll`, `scroll_to`, `press_button`, `launch_app`,
+    `open_url`, `status`, `ask_user`, `set_pairing`.
+  - destructive (`destructiveHint: true`): `type_text`, `install_apk`, `save_script`, `delete_script`,
+    `run_script`, `batch`, `save_test_file`, `run_test_file` (batch/scripts can contain any step).
+  - Re-check the list against `DeviceTools.java` (`tool("...")`) at the time; also give each a human `title`.
+- Optionally also emit `annotations` from the app's tool list later (app release), but the static table is the source.
+- Done when: a local JSON-RPC test (`tools/list` over stdio with no phone) shows annotations; MCP Inspector
+  (`npx @modelcontextprotocol/inspector python3 phone_app_mcp.py`) lists them.
+
+### [ ] 2.2 Pairing code via plugin `userConfig` (sensitive), not read from the environment
+- In `.claude-plugin/plugin.json` add `userConfig.pairing` `{ "type": "string", "sensitive": true, "title": "Pairing code",
+  "description": "From the app: Start relay mode → Share pairing code", "required": false }` and
+  `userConfig.app` (optional package guard, not sensitive). Pass them to the server with the plugin's
+  user-config substitution (check current docs for exact syntax: `${user_config.pairing}`) instead of
+  `${PHONE_PAIRING:-}`.
+- Keep `PHONE_PAIRING` env support in `phonectl.py` for CLI users, but the **plugin** path must not depend on it.
+  Keep the `set_pairing` tool (user pastes code in chat → session only, not saved).
+- Done when: `claude plugin validate .` passes; installing the plugin locally prompts for the code; the MCP
+  server connects with it.
+
+### [ ] 2.3 Tool-description audit (policy 2.B, 2.D, 2.G)
+- Read every tool description (phone side `DeviceTools.java` + local tools). Remove anything that tells Claude to
+  call other tools/servers, any promise not delivered, any encoded text. Keep them short (token-frugal, 5.B).
+- Error messages are specific (no generic "failed"): check `to_mcp()` fallback "failed" → make it say which tool.
+- Done when: a reviewer note lists each description checked.
+
+### [ ] 2.4 Safety hardening that reviewers will look for
+- App: a visible "Claude is controlling this phone" indicator already exists (status strip)? Confirm, screenshot for listing.
+- App: optional **block list** of packages the agent may never tap in (defaults: banking/payments are hard to list
+  generically, so instead: default-on rule "refuse to type into password fields" (`isPassword()` nodes)). Check
+  whether `type_text` already refuses password fields; if not, add it (app change → needs a release, 🔒 GATE).
+- Skill: rules already say no passwords/PINs/purchases/messages; keep.
+- Done when: behaviour documented in README "Safety limits" and verified on the phone with a test field.
+
+### [ ] 2.5 Dependencies and packaging check (policy 5.G)
+- `pyproject.toml`: confirm `cryptography` lower bound is current; `requires-python` ok.
+- Build locally: `python3 -m build` → `twine check dist/*`; install into a fresh venv and run
+  `phone-pilot-mcp` (stdio `initialize` + `tools/list`) and `phonectl --help`.
+- Add `mcp-name: io.github.pncodes10/phone-pilot` line to `PYPI.md` (MCP Registry ownership check for PyPI).
+- Done when: wheel + sdist build clean, smoke test passes.
+
+### [ ] 2.6 Release the app if Phase 2 changed it 🔒 GATE (release)
+- Only if 2.4 changed Java. Bump versionCode/versionName (build.gradle, build_apk.sh, RelayClient User-Agent),
+  ff-push to main, dispatch `build-apk.yml`, verify APK badging + cert SHA-256 `4ea4dedb…d007`.
+
+---
+
+## Phase 3: Publish to free, no-review channels 🔒 each one is a GATE
+
+### [ ] 3.1 PyPI: `phone-pilot-mcp`
+- Preferred: **Trusted Publishing** (no token in repo). Owner creates the PyPI account/project "pending publisher"
+  pointing at this repo + workflow `publish-pypi.yml`; Claude adds that workflow (on tag `v*` or manual dispatch,
+  builds, `pypa/gh-action-pypi-publish`).
+- Done when: `pip install phone-pilot-mcp` in a fresh venv works; `uvx phone-pilot-mcp` starts.
+
+### [ ] 3.2 MCP Registry
+- `server.json` already exists (name `io.github.pncodes10/phone-pilot`). Validate with `mcp-publisher validate`.
+- Add a GitHub Action job after PyPI publish: `mcp-publisher login github-oidc` + `mcp-publisher publish`.
+- Done when: the server appears in the registry API search for `phone-pilot`.
+
+### [ ] 3.3 Self-hosted plugin marketplace check
+- Fresh Claude Code: `/plugin marketplace add pncodes10/Phone-pilot` → `/plugin install phone-pilot@phone-pilot`
+  → pairing prompt → `get_screen` works. Fix anything that breaks. Document in README quick start.
+
+### [ ] 3.4 Skill listings
+- Make sure `skills/phone-pilot-test/SKILL.md` front-matter matches the Agent Skills open standard (agentskills.io):
+  `name`, `description`, optional `license`. Consider renaming the skill to `phone-pilot` (the "-test" suffix reads
+  as temporary); if renamed, update the synced copies and the plugin.
+- Submit PRs to community lists (each a GATE): awesome-mcp-servers, awesome-agent-skills / awesome-claude-code.
+  Claude drafts the one-line entry; owner approves each PR.
+
+---
+
+## Phase 4: Claude Directory submission
+
+### [ ] 4.1 Pre-submission checklist (run, record results here)
+- `claude plugin validate .` clean.
+- MCP Inspector: every tool returns a successful result for valid input with a connected phone (record a table).
+- README ≥ 40 words, disclosure section present; LICENSE; privacy URL; SECURITY.md; contact email.
+- `plugin.json`: `name` (lowercase, no reserved words: ok, "phone-pilot"), `displayName` "Phone Pilot",
+  `description`, `author`, `version` bumped, `homepage`, `license`, `keywords`.
+- Repo is public.
+- Test account/sample data (policy 3.D): describe "a demo Android app or any installed app; no account needed"
+  and a sample YAML test in `examples/`.
+
+### [ ] 4.2 Listing assets
+- Icon (square PNG, simple phone + cursor/pilot motif, original art); 3-5 screenshots (phone status strip,
+  Claude chat driving a sample app, test report); 30-60 s demo video (screen recording of the phone + terminal).
+- Short description (≤ 1 line) and long description; data-handling answers drafted from `docs/PRIVACY.md`.
+- Put drafts in `docs/listing/` (text) and `docs/listing/img/` (images).
+
+### [ ] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
+- Owner does the portal steps (paid plan account needed); Claude prepares every field's text in
+  `docs/listing/portal-answers.md` to copy-paste. Submission type: **Plugin bundle** (local MCP server inside the
+  plugin; no remote connector).
+- Record submission date, status, and any reviewer feedback here; fix and resubmit as needed (max 10 per day).
+
+---
+
+## Phase 5: Promotion (after 3.x at least; ideally after 4.3 is accepted)
+
+### [ ] 5.1 Demo content
+- 60 s video: "I asked Claude to test my app on my phone": install build → tap through → timing report.
+- 3 short GIFs for README/landing page.
+
+### [ ] 5.2 Launch posts (each a GATE; owner posts from their accounts)
+- Drafts in `docs/outreach/`: Show HN, r/ClaudeAI, r/androiddev, r/mcp, X/LinkedIn thread, dev.to article
+  ("Letting an AI agent test my Android app on a real phone, no ADB").
+- Lead with the developer use case (testing your own app), mention safety limits and that it's open source.
+
+### [ ] 5.3 Optional: app store distribution
+- F-Droid (open source, reproducible builds; needs metadata + no proprietary deps) is the realistic first store.
+- Google Play: AccessibilityService apps need the Accessibility declaration + prominent disclosure + video; high
+  rejection risk for "automation" use. Defer; decide after feedback.
+
+### [ ] 5.4 Feedback loop
+- GitHub issue templates (bug report: app version, Android version, phonectl output; feature request).
+- Discussions enabled (owner). Watch first-week issues; patch releases as needed.
+
+---
+
+## Open questions for the owner (answer when reaching the step)
+1. Licence: MIT or Apache-2.0? (1.1)
+2. Public contact email for the listing/privacy policy? (1.3)
+3. Age: mark as not intended for under-18s? (1.4)
+4. Rename skill `phone-pilot-test` → `phone-pilot`? (3.4)
+5. Which Claude plan/account will submit to the directory? (4.3)
+
+## Progress log
+- 2026-12-07: plan written (no implementation yet).
