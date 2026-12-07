@@ -370,8 +370,16 @@ public final class DeviceTools {
     private Result wrongApp(String name, JSONObject in) {
         String want = in.optString("in_app", "").trim();
         if (want.isEmpty() || !ACTIONS.contains(name)) return null;
-        String fg = svc.activePackage();
-        for (String w : want.split(",")) if (w.trim().equals(fg)) return null;
+        // During a screen change the front window can briefly be unknown or a system overlay, so look
+        // again for up to 2 s before refusing; only an app that stays in front blocks the action.
+        String fg = "";
+        long until = SystemClock.uptimeMillis() + 2000;
+        while (true) {
+            fg = svc.activePackage();
+            for (String w : want.split(",")) if (w.trim().equals(fg)) return null;
+            if (SystemClock.uptimeMillis() >= until) break;
+            SystemClock.sleep(150);
+        }
         return act(in, PilotService.Outcome.fail("The app in front is " + (fg.isEmpty() ? "unknown" : fg)
                 + ", not " + want + ". Nothing was done; ask the user to go back to the app (ask_user)."), false);
     }

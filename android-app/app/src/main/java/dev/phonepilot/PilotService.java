@@ -586,6 +586,11 @@ public class PilotService extends AccessibilityService {
         List<AccessibilityWindowInfo> sorted = new ArrayList<>(getWindows());
         Collections.sort(sorted, new Comparator<AccessibilityWindowInfo>() {
             @Override public int compare(AccessibilityWindowInfo a, AccessibilityWindowInfo b) {
+                // System bars (Back/Home/Recents, status bar) come after the apps' windows, so a label
+                // like "Home" or "Search" means the app's button, not Android's own.
+                boolean sa = a.getType() == AccessibilityWindowInfo.TYPE_SYSTEM;
+                boolean sb = b.getType() == AccessibilityWindowInfo.TYPE_SYSTEM;
+                if (sa != sb) return sa ? 1 : -1;
                 return b.getLayer() - a.getLayer();
             }
         });
