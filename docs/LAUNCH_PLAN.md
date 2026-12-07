@@ -22,7 +22,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 0: Scope check with Anthropic (do first, it can take time)
 
-### [ ] 0.1 Draft the scope email to the directory team 🔒 GATE (sending)
+### [x] 0.1 Draft the scope email to the directory team 🔒 GATE (sending)
 - Write `docs/outreach/directory-scope-email.md`: 150-250 words to directory@anthropic.com.
 - Content: what Phone Pilot is (Android accessibility-service app + local MCP server + skill, used to test apps
   the user is building on their own phone); how it connects (Wi-Fi bridge, or a developer-run Cloudflare Worker
@@ -31,7 +31,8 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   session); the question: "Is this in scope for the directory, and is there anything we should change first?"
 - Owner sends it from their own account (Claude does not send email). Record the reply here.
 - Done when: draft committed; owner has sent it (note date).
-- Status: draft written in `docs/outreach/directory-scope-email.md` (2026-12-07); waiting for the owner to send it.
+- Status: draft written in `docs/outreach/directory-scope-email.md` (2026-12-07); sent by the owner from Gmail on 2026-12-07
+  (signed "pncodes10 (Phone Pilot maintainer)"). Reply: _pending_.
 
 ---
 
@@ -249,3 +250,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: plan written (no implementation yet).
 - 2026-12-07: 0.1 draft committed; not sent yet.
 - 2026-12-07: 1.1 MIT licence added.
+- 2026-12-07: 0.1 scope email sent to directory@anthropic.com; awaiting reply.
