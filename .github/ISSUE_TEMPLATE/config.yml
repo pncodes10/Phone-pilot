@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/pncodes10/Phone-pilot/security/advisories/new
+    about: Report vulnerabilities privately, not in a public issue.
+  - name: Privacy policy
+    url: https://github.com/pncodes10/Phone-pilot/blob/main/docs/PRIVACY.md
+    about: What Phone Pilot reads, sends and stores.

@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in the app, the MCP server, phonectl or the plugin doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Never paste your pairing code, bridge token or tunnel address here**: they work like passwords.
+        For security problems, use [private reporting](https://github.com/pncodes10/Phone-pilot/security/advisories/new) instead.
+  - type: input
+    id: app-version
+    attributes:
+      label: Phone Pilot app version
+      description: Shown in the app (e.g. 0.19).
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: e.g. Pixel 8, Android 15
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How Claude connects
+      options:
+        - Relay mode (shared relay)
+        - Relay mode (own relay or ntfy)
+        - Wi-Fi bridge
+        - Wi-Fi bridge through a tunnel
+        - On-phone agent (API key in the app)
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client
+      options:
+        - Claude Code plugin
+        - Claude Code / Desktop with the MCP server
+        - phonectl (command line)
+        - Other MCP client
+        - Not applicable
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The command or prompt, the answer you got (remove any codes or tokens), and what should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Ask Claude to ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Activity log (optional)
+      description: From the app's "Full log". Check it for anything private before pasting.
+      render: text

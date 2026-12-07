@@ -348,23 +348,37 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 5: Promotion (after 3.x at least; ideally after 4.3 is accepted)
 
-### [ ] 5.1 Demo content
+### [~] 5.1 Demo content
 - 60 s video: "I asked Claude to test my app on my phone": install build → tap through → timing report.
 - 3 short GIFs for README/landing page.
+- Status: shot list, screenshot list and GIF ideas in `docs/outreach/demo-script.md`. Recording needs the owner
+  and the unlocked phone (pending list).
 
-### [ ] 5.2 Launch posts (each a GATE; owner posts from their accounts)
+### [~] 5.2 Launch posts (each a GATE; owner posts from their accounts)
 - Drafts in `docs/outreach/`: Show HN, r/ClaudeAI, r/androiddev, r/mcp, X/LinkedIn thread, dev.to article
   ("Letting an AI agent test my Android app on a real phone, no ADB").
 - Lead with the developer use case (testing your own app), mention safety limits and that it's open source.
+- Status: drafts for Show HN, r/ClaudeAI, r/androiddev, r/mcp, an X/LinkedIn thread and a dev.to outline in
+  `docs/outreach/launch-posts.md`. Posting is the owner's (pending list), after 3.1 and the demo.
 
-### [ ] 5.3 Optional: app store distribution
+### [x] 5.3 Optional: app store distribution
 - F-Droid (open source, reproducible builds; needs metadata + no proprietary deps) is the realistic first store.
 - Google Play: AccessibilityService apps need the Accessibility declaration + prominent disclosure + video; high
   rejection risk for "automation" use. Defer; decide after feedback.
+- Assessment 2026-12-07 (no action taken): F-Droid is feasible (plain Java, no proprietary libraries, MIT) but
+  would need (a) a Gradle build F-Droid's server can run from a tag, (b) fastlane metadata (`fastlane/metadata/
+  android/en-US/`: title, short/full description, screenshots), and (c) dealing with the self-updater: F-Droid
+  builds are signed with F-Droid's key, so the GitHub updater would offer APKs that can't install over them. Fix by
+  turning the updater off in F-Droid builds (a build flag), or let F-Droid use our signature via reproducible
+  builds. The relay and api.anthropic.com would get the "NonFreeNet" anti-feature label. Worth doing after the
+  directory review, if users ask. Google Play: still deferred.
 
-### [ ] 5.4 Feedback loop
+### [~] 5.4 Feedback loop
 - GitHub issue templates (bug report: app version, Android version, phonectl output; feature request).
 - Discussions enabled (owner). Watch first-week issues; patch releases as needed.
+- Status: issue forms added (`.github/ISSUE_TEMPLATE/`: bug report with app/Android version, connection type,
+  client and a "never paste your pairing code" warning; feature request; links to private security reporting and
+  the privacy policy). Enabling Discussions is the owner's (pending list, optional).
 
 ---
 
@@ -372,8 +386,47 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 1. Licence: MIT or Apache-2.0? (1.1)
 2. Public contact email for the listing/privacy policy? (1.3) → none; GitHub private reporting + issues.
 3. Age: mark as not intended for under-18s? (1.4) → yes.
-4. Rename skill `phone-pilot-test` → `phone-pilot`? (3.4)
+4. Rename skill `phone-pilot-test` → `phone-pilot`? (3.4) → Claude recommends keeping it; owner to confirm.
 5. Which Claude plan/account will submit to the directory? (4.3)
+
+## Pending for the owner (review together)
+
+Everything below needs the owner's account, phone or decision. Claude did all the rest of the plan.
+
+**GitHub settings (quick):**
+1. **Turn on Pages** — Settings → Pages → Source "Deploy from a branch" → `main` / `/docs` → Save. The API still
+   reported `has_pages: false` on 2026-12-07. Then check https://pncodes10.github.io/Phone-pilot/PRIVACY.html.
+2. **Private vulnerability reporting** — Settings → Advanced Security → "Private vulnerability reporting" →
+   Enable. Still `enabled: false` on 2026-12-07.
+3. **Paste the 0.19 release notes** — Releases → v0.19 → Edit → paste `docs/releases/0.19.md` (this session may
+   not edit releases; future releases pick up `docs/releases/<version>.md` automatically).
+4. Optional: enable Discussions (Settings → General → Features).
+
+**Publishing (one-time setup, then one click):**
+5. **PyPI trusted publisher** — pypi.org → Account → Publishing → Add a new pending publisher: project
+   `phone-pilot-mcp`, owner `pncodes10`, repository `Phone-pilot`, workflow `publish.yml`, environment `pypi`.
+   Then GitHub → Actions → **publish** → Run workflow (main). That publishes to PyPI and then the MCP Registry
+   (3.1 + 3.2). Afterwards tell Claude to switch the README quick start back to `uvx phone-pilot-mcp` and to verify
+   both listings. (GitHub may ask to create the `pypi` environment; the workflow creates it on first run.)
+
+**With the phone unlocked (Claude drives, owner watches):**
+6. Update the app to **0.19** (the app offers it on the home screen: tap Install).
+7. Verify 2.4: Claude types into a password field on a harmless screen and must get the refusal.
+8. Finish the 4.1 tool table: taps, typing, scroll, buttons, launch/open, ask_user, batch, saved scripts,
+   install, test files — on a built-in app such as Clock or Settings.
+9. Screenshots (4.2) and the demo video/GIFs (5.1) per `docs/outreach/demo-script.md`.
+10. Optional clean-up from earlier sessions: delete the saved phone script `netflix-sultan-play`.
+
+**Decisions and outward-facing steps:**
+11. **Icon** — check `.claude-plugin/icon.png`; the portal takes the icon only on the first save, so change it
+    before submitting if you want something else.
+12. Skill name: keep `phone-pilot-test` (Claude's recommendation) or rename.
+13. **Directory submission (4.3)** — at claude.ai/directory/manage with a paid-plan account, pasting from
+    `docs/listing/portal-answers.md`. Best after 1–3 and 5–9, and after Anthropic's reply to the scope email if it
+    comes soon. Record the date and any feedback here.
+14. **Community list PRs (3.4)** — `docs/outreach/community-lists.md`, after PyPI is live.
+15. **Launch posts (5.2)** — `docs/outreach/launch-posts.md`, after the demo; ideally after the directory listing.
+16. Watch for Anthropic's reply to the scope email (sent 2026-12-07) and tell Claude what it says.
 
 ## Progress log
 - 2026-12-07: plan written (no implementation yet).
@@ -392,3 +445,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 2.4 password-field refusal coded (app), pending release + phone test.
 - 2026-12-07: owner away; asked Claude to carry on through the whole plan and keep a pending list for them (see "Pending for the owner" at the end).
 - 2026-12-07: 2.5 packaging check passed.
+- 2026-12-07: 2.6 released 0.19 (verified signature). 3.1/3.2 publish workflow ready; 3.3 GitHub install tested; 3.4 skill front matter + list drafts. 4.1-4.3 icon, checklist, portal answers. 5.x drafts, issue forms, F-Droid assessment. Remaining items in "Pending for the owner".
