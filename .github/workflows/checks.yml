@@ -11,14 +11,11 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python: ["3.9", "3.12"]   # 3.9 is the oldest version pyproject.toml allows
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
       - name: Versions match
         run: python3 scripts/check_versions.py
       - name: Plugin file limits
@@ -27,3 +24,6 @@ jobs:
         run: python3 scripts/check_tool_hints.py
       - name: Python files compile
         run: python3 -m py_compile phone_app_mcp.py phonectl.py android_mcp.py
+      - uses: astral-sh/setup-uv@v6
+      - name: Server imports on Python 3.9 (the oldest pyproject.toml allows)
+        run: uv run --no-project --python 3.9 python -c "import phone_app_mcp, phonectl; print('ok')"
