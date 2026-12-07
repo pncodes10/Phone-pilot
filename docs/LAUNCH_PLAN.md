@@ -31,6 +31,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   session); the question: "Is this in scope for the directory, and is there anything we should change first?"
 - Owner sends it from their own account (Claude does not send email). Record the reply here.
 - Done when: draft committed; owner has sent it (note date).
+- Status: draft written in `docs/outreach/directory-scope-email.md` (2026-12-07); waiting for the owner to send it.
 
 ---
 
@@ -242,3 +243,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Progress log
 - 2026-12-07: plan written (no implementation yet).
+- 2026-12-07: 0.1 draft committed; not sent yet.
