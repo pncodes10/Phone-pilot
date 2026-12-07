@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]   # 77+ for the SPDX `license` string (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "phone-pilot-mcp"
 version = "0.14.0"
 description = "Let Claude and other AI agents drive and test apps on an Android phone through the Phone Pilot app (MCP server + CLI)."
 readme = "PYPI.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.9"
 dependencies = []
 keywords = ["mcp", "android", "testing", "automation", "claude", "accessibility"]

@@ -37,11 +37,15 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 1: Repo housekeeping (no outward-facing actions)
 
-### [ ] 1.1 Licence
+### [x] 1.1 Licence
 - Ask owner: MIT (recommended, simplest) or Apache-2.0.
 - Add `LICENSE` at repo root (plugin folder = repo root, `source: "./"`).
 - Add `"license": "MIT"` to `.claude-plugin/plugin.json`, `license = "MIT"` + classifier to `pyproject.toml`.
 - Done when: `claude plugin validate .` passes and no "License missing".
+- Status: done 2026-12-07. MIT, `Copyright (c) 2026 pncodes10`. pyproject uses the PEP 639 `license = "MIT"` +
+  `license-files` (setuptools>=77; the old License classifier is not allowed alongside it). Validate passes; only
+  warning is ICON_MISSING. **Note for 4.2: the listing icon is taken only the first time the plugin is saved in the
+  portal, so `.claude-plugin/icon.png` (square PNG, 512-2048 px, < 2 MB) must exist before 4.3.**
 
 ### [ ] 1.2 Repo hygiene
 - Remove tracked junk if tracked: `screenshot.jpg`, `__pycache__/` (check with `git ls-files`).
@@ -244,3 +248,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 ## Progress log
 - 2026-12-07: plan written (no implementation yet).
 - 2026-12-07: 0.1 draft committed; not sent yet.
+- 2026-12-07: 1.1 MIT licence added.

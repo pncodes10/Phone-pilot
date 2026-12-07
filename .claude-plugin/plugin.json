@@ -5,6 +5,7 @@
   "author": { "name": "pncodes10", "url": "https://github.com/pncodes10" },
   "homepage": "https://github.com/pncodes10/Phone-pilot",
   "repository": "https://github.com/pncodes10/Phone-pilot",
+  "license": "MIT",
   "keywords": ["android", "phone", "testing", "mcp", "automation"],
   "skills": "./skills/",
   "mcpServers": {
