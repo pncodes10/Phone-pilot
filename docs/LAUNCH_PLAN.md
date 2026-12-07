@@ -134,12 +134,15 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   to `docs/advanced.md` (relay-worker link fixed). All relative links checked. **After 3.1:** switch quick start
   step 3 back to `uvx phone-pilot-mcp`.
 
-### [ ] 1.7 Version alignment
+### [x] 1.7 Version alignment
 - Make plugin, marketplace entry, `pyproject.toml`, `server.json` (both `version` fields), `phone_app_mcp.__version__`
   the same version, e.g. **0.18.0** (or 0.19.0 if code changes land in Phase 2 first; decide when here).
 - Add a tiny check script `scripts/check_versions.py` (prints mismatch, exit 1) and run it in CI (new job in
   `.github/workflows`, runs on push; no secrets).
 - Done when: script passes locally.
+- Status: done 2026-12-07. All six fields set to **0.18.0**; app stays versioned on its own (0.18, printed for
+  reference). `scripts/check_versions.py` + `.github/workflows/checks.yml` (push/PR: versions, plugin file limits,
+  py_compile; read-only permissions, no secrets). Pushed to `main` together with 1.6 (owner OK).
 
 ---
 
@@ -290,3 +293,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 1.4 privacy policy written.
 - 2026-12-07: 1.5 landing page added; main fast-forwarded; Pages to be enabled by owner.
 - 2026-12-07: 1.6 README rewritten; old content in docs/advanced.md.
+- 2026-12-07: 1.7 versions aligned at 0.18.0 + CI checks. Phase 1 done except owner settings (Pages, private reporting).

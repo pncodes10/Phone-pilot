@@ -1,0 +1,24 @@
+# Fast repo checks on every push and pull request: matching versions and the plugin directory's file limits.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Versions match
+        run: python3 scripts/check_versions.py
+      - name: Plugin file limits
+        run: python3 scripts/check_plugin_files.py
+      - name: Python files compile
+        run: python3 -m py_compile phone_app_mcp.py phonectl.py android_mcp.py
