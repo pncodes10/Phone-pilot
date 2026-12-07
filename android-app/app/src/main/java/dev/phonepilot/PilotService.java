@@ -816,6 +816,12 @@ public class PilotService extends AccessibilityService {
     }
 
     private Outcome typeNode(AccessibilityNodeInfo target, String text, boolean submit, boolean append) {
+        // Safety rule: never type into password or PIN fields, whoever asks (agent, script or batch).
+        if (target.isPassword()) {
+            Log.add("Refused to type into a password field.");
+            return Outcome.fail("This is a password or PIN field. Phone Pilot never types into those: ask the person "
+                    + "to type it themselves (ask_user), then carry on. Nothing was typed.");
+        }
         if (!target.isFocused()) target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         String value = text;
         if (append && target.getText() != null && !target.isShowingHintText()) value = target.getText() + text;

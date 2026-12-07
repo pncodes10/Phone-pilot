@@ -58,26 +58,26 @@ public final class DeviceTools {
             t.put(tool("tap", "Tap at real screen pixel coordinates.",
                     observe(props("x", "integer", "x in screen pixels", "y", "integer", "y in screen pixels")), "x", "y"));
             t.put(tool("long_press", "Long-press at real screen pixel coordinates.",
-                    observe(props("x", "integer", "x", "y", "integer", "y",
+                    observe(props("x", "integer", "x in screen pixels", "y", "integer", "y in screen pixels",
                           "duration_ms", "integer", "Hold time, default 800")), "x", "y"));
             t.put(tool("swipe", "Swipe from (x1,y1) to (x2,y2) in real screen pixels.",
                     observe(props("x1", "integer", "start x", "y1", "integer", "start y",
                           "x2", "integer", "end x", "y2", "integer", "end y",
                           "duration_ms", "integer", "Duration, default 300")), "x1", "y1", "x2", "y2"));
             t.put(tool("scroll", "Scroll the screen. 'down' reveals content further down the page.",
-                    observe(enumProp("direction", "up", "down", "left", "right")), "direction"));
+                    observe(enumProp("direction", "down shows content further down the page", "up", "down", "left", "right")), "direction"));
             t.put(tool("type_text",
                     "Type into a text field. Choose the field with into (its hint, label or text, e.g. \"Title\"), "
                     + "res_id, or id (item number); otherwise the focused field is used. into/res_id wait up to "
                     + "wait seconds (default 2) for the field. Replaces the field's text unless append is true. "
-                    + "submit presses Enter/Go/Search.",
+                    + "submit presses Enter/Go/Search. Refuses password and PIN fields: ask the person to type those.",
                     observe(props("text", "string", "Text to type", "into", "string", "The field's hint, label or text",
                           "res_id", "string", "The field's resource id", "id", "integer", "Field item number",
                           "submit", "boolean", "Press Enter afterwards", "append", "boolean", "Keep existing text",
                           "wait", "number", "Seconds to wait for the field (default 2)")),
                     "text"));
             t.put(tool("press_button", "Press a system button.",
-                    observe(enumProp("button", "back", "home", "recents", "notifications", "quick_settings", "lock_screen")),
+                    observe(enumProp("button", "System button to press", "back", "home", "recents", "notifications", "quick_settings", "lock_screen")),
                     "button"));
             t.put(tool("list_apps", "List installed apps (name and package). Optional filter text.",
                     props("filter", "string", "Part of the app name or package")));
@@ -132,12 +132,13 @@ public final class DeviceTools {
                     props("text", "string", "Short task description",
                           "steps", "array", "Titles of the planned steps, e.g. [\"Open the app\", \"Log in\"]; [] clears"), "text"));
             t.put(tool("install_apk",
-                    "Install an app from a link (url) or from a file sent with POST /upload (file). A .zip is "
+                    "Install an app build from a link (url), or from a file already sent to the phone (file). A .zip is "
                     + "opened and the APK inside installed (base + split APKs together); errors if there is no APK. "
-                    + "Taps Install in Android's confirmation dialog itself unless confirm=false. Waits up to wait "
+                    + "Taps Install in Android's confirmation dialog itself unless confirm=false; Play Protect "
+                    + "dialogs are left to the person. Waits up to wait "
                     + "seconds (default 60, max 80); if still busy, call again with check=true.",
                     props("url", "string", "http(s) link to an .apk or .zip",
-                          "file", "string", "Name returned by POST /upload",
+                          "file", "string", "Name of a file sent to the phone over the Wi-Fi bridge",
                           "apk", "string", "Which APK in a zip that holds several (part of its name)",
                           "confirm", "boolean", "Tap Install in the system dialog (default true)",
                           "wait", "number", "Seconds to wait for the result (0-80, default 60)",
@@ -253,9 +254,10 @@ public final class DeviceTools {
         return p;
     }
 
-    private static JSONObject enumProp(String name, String... values) throws JSONException {
+    private static JSONObject enumProp(String name, String description, String... values) throws JSONException {
         JSONObject o = new JSONObject();
         o.put("type", "string");
+        o.put("description", description);
         JSONArray e = new JSONArray();
         for (String v : values) e.put(v);
         o.put("enum", e);
