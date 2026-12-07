@@ -73,7 +73,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   same in 1.4/4.3: contact = the repo's Security tab / issues). Private reporting was **off** when checked
   (`gh api repos/pncodes10/Phone-pilot/private-vulnerability-reporting` → `enabled:false`); waiting for the owner.
 
-### [ ] 1.4 Privacy policy
+### [x] 1.4 Privacy policy
 - `docs/PRIVACY.md` (also published as a page, see 1.5). Plain language, must cover:
   - What the app reads: on-screen text/UI tree, screenshots, app list, installed-app logs; only when a command asks.
   - Where it goes: from phone → (Wi-Fi bridge on the LAN | tunnel | relay Worker) → the user's computer/agent → the
@@ -88,6 +88,20 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - Verify every claim against the code (`relay-worker/worker.js`, `RelayClient.java`, `Updater.java`,
   `DeviceTools.java`) before committing; fix the policy, not the facts.
 - Done when: committed and each claim has a code reference in a reviewer note at the bottom of this step.
+- Status: `docs/PRIVACY.md` written 2026-12-07; not for under-18s (owner); contact = GitHub issues + private reporting.
+  Reviewer notes (claim → code):
+  - Bridge port 8765, bearer token, plain HTTP on LAN → `RemoteServer.java` (PORT, token check, ServerSocket).
+  - Default relay = maintainer's Worker; AES-256-GCM; room id = SHA-256 of key → `RelayClient.java` (DEFAULT_SERVER,
+    encrypt/decrypt, topic hash l.66); in-memory queues only, ctl wait ≤ 300 s, per-room rate limits → `worker.js`.
+  - ntfy option caches messages (`Cache: yes`, attachments for big results) → `RelayClient.publish/body`.
+  - **Newly disclosed:** on-phone agent sends task + screens to `api.anthropic.com` with the user's own key, key and
+    task stored in prefs → `AgentRunner.java`, `MainActivity.java` l.479. Must also appear in the README (1.6) and
+    the portal's network-destination answer (4.3).
+  - Updater: GET github.com/…/releases/latest on app open if `autoUpdate` (default on, toggle in app), checks
+    package name + version → `Updater.java` (latestVersion, matches), `MainActivity.java` l.248/522.
+  - Uploads deleted after install / after 1 day → `Installer.java` l.93, l.247. Activity log in memory, 400 lines
+    → `Log.java`. New pairing code button → `MainActivity.java` l.412.
+  - Gap to consider (not a blocker): the bridge is plain HTTP on the LAN; policy says so plainly.
 
 ### [ ] 1.5 Hosted pages for the privacy policy and landing page
 - Enable GitHub Pages from `/docs` on `main` (owner clicks it in repo Settings → Pages) **or** keep the GitHub
@@ -252,7 +266,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 ## Open questions for the owner (answer when reaching the step)
 1. Licence: MIT or Apache-2.0? (1.1)
 2. Public contact email for the listing/privacy policy? (1.3) → none; GitHub private reporting + issues.
-3. Age: mark as not intended for under-18s? (1.4)
+3. Age: mark as not intended for under-18s? (1.4) → yes.
 4. Rename skill `phone-pilot-test` → `phone-pilot`? (3.4)
 5. Which Claude plan/account will submit to the directory? (4.3)
 
@@ -263,3 +277,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 0.1 scope email sent to directory@anthropic.com; awaiting reply.
 - 2026-12-07: 1.2 hygiene done; gradle-wrapper.jar flagged.
 - 2026-12-07: 1.3 SECURITY.md added; private reporting to be enabled by owner.
+- 2026-12-07: 1.4 privacy policy written.
