@@ -108,6 +108,11 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   blob URL of `docs/PRIVACY.md` (acceptable as a "clear, accessible link").
 - Add `docs/index.md` short landing page (what it is, 3 GIFs/screens, install links, privacy link).
 - Done when: the privacy URL opens without sign-in.
+- Status: `docs/index.md` + `docs/_config.yml` (Cayman theme; LAUNCH_PLAN.md and outreach/ excluded from the site)
+  added 2026-12-07; branch fast-forwarded to `main` with owner's OK. Waiting for the owner to enable Pages
+  (Settings → Pages → Deploy from a branch → `main` / `/docs`). Expected URLs:
+  https://pncodes10.github.io/Phone-pilot/ and https://pncodes10.github.io/Phone-pilot/PRIVACY.html
+  (GIFs/screens for the landing page come with 5.1.)
 
 ### [ ] 1.6 README rewrite for the listing (≥ 40 words, shown as listing description)
 - Current README is a long history ("Option A/B/C", version-by-version notes). Restructure:
@@ -278,3 +283,4 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - 2026-12-07: 1.2 hygiene done; gradle-wrapper.jar flagged.
 - 2026-12-07: 1.3 SECURITY.md added; private reporting to be enabled by owner.
 - 2026-12-07: 1.4 privacy policy written.
+- 2026-12-07: 1.5 landing page added; main fast-forwarded; Pages to be enabled by owner.

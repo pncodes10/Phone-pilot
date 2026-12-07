@@ -1,0 +1,7 @@
+title: Phone Pilot
+description: Let an AI agent drive and test apps on your own Android phone.
+theme: jekyll-theme-cayman
+# Working notes stay in the repo but are not published as pages.
+exclude:
+  - LAUNCH_PLAN.md
+  - outreach/
