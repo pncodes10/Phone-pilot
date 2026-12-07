@@ -76,7 +76,12 @@ jobs:
           if gh release view "v$VN" > /dev/null 2>&1; then
             gh release upload "v$VN" PhonePilot.apk --clobber
           else
-            gh release create "v$VN" PhonePilot.apk --target "$GITHUB_SHA" --title "Phone Pilot $VN" \
-              --notes "Install PhonePilot.apk on the phone (Android 11+). Updates install over earlier versions signed with the same key (0.13 and later)."
+            NOTES="docs/releases/$VN.md"     # release notes for this version, if written
+            if [ -f "$NOTES" ]; then
+              gh release create "v$VN" PhonePilot.apk --target "$GITHUB_SHA" --title "Phone Pilot $VN" --notes-file "$NOTES"
+            else
+              gh release create "v$VN" PhonePilot.apk --target "$GITHUB_SHA" --title "Phone Pilot $VN" \
+                --notes "Install PhonePilot.apk on the phone (Android 11+). Updates install over earlier versions signed with the same key (0.13 and later)."
+            fi
           fi
           echo "https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk"

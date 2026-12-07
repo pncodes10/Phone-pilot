@@ -239,35 +239,57 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   Fresh venv `pip install wheel[relay]` → `phone-pilot-mcp` answers initialize (v0.18.0) + tools/list (4 tools
   without a phone), `phonectl --help` works. Imports on Python 3.9 (uv); CI now runs checks on 3.9 and 3.12.
 
-### [ ] 2.6 Release the app if Phase 2 changed it 🔒 GATE (release)
+### [x] 2.6 Release the app if Phase 2 changed it 🔒 GATE (release)
 - Only if 2.4 changed Java. Bump versionCode/versionName (build.gradle, build_apk.sh, RelayClient User-Agent),
   ff-push to main, dispatch `build-apk.yml`, verify APK badging + cert SHA-256 `4ea4dedb…d007`.
+- Status: **released 0.19** 2026-12-07 (owner had asked Claude to carry on alone). versionCode 23, User-Agent
+  PhonePilot/0.19; plugin/package/server.json 0.19.0. main fast-forwarded (51ae603), `build-apk.yml` dispatched →
+  success. Downloaded v0.19 APK: badging `dev.phonepilot` 23 / 0.19, v3 signature verifies, cert SHA-256
+  `4ea4dedb…d007` (same key), dex contains the password-field refusal. This session may not edit releases, so the
+  release has the default notes; written notes are in `docs/releases/0.19.md` (owner pastes them, see pending
+  list) and `build-apk.yml` now uses `docs/releases/<version>.md` automatically for future releases.
+  CI note: GitHub's ubuntu image has no Python 3.9 any more; the 3.9 check now runs through `uv`.
 
 ---
 
 ## Phase 3: Publish to free, no-review channels 🔒 each one is a GATE
 
-### [ ] 3.1 PyPI: `phone-pilot-mcp`
+### [~] 3.1 PyPI: `phone-pilot-mcp`
 - Preferred: **Trusted Publishing** (no token in repo). Owner creates the PyPI account/project "pending publisher"
   pointing at this repo + workflow `publish-pypi.yml`; Claude adds that workflow (on tag `v*` or manual dispatch,
   builds, `pypa/gh-action-pypi-publish`).
 - Done when: `pip install phone-pilot-mcp` in a fresh venv works; `uvx phone-pilot-mcp` starts.
+- Status: workflow `.github/workflows/publish.yml` added (manual dispatch on main only; builds, `twine check`,
+  `pypa/gh-action-pypi-publish` with Trusted Publishing, environment `pypi`). **Waiting for the owner** to add the
+  pending publisher on pypi.org (exact values in the workflow header and the pending list), then run the workflow.
 
-### [ ] 3.2 MCP Registry
+### [~] 3.2 MCP Registry
 - `server.json` already exists (name `io.github.pncodes10/phone-pilot`). Validate with `mcp-publisher validate`.
 - Add a GitHub Action job after PyPI publish: `mcp-publisher login github-oidc` + `mcp-publisher publish`.
 - Done when: the server appears in the registry API search for `phone-pilot`.
+- Status: `server.json` validates against the 2025-12-11 registry schema (jsonschema). Job `mcp-registry` in
+  `publish.yml` runs after PyPI: waits for the version on PyPI, `mcp-publisher login github-oidc` + `publish`.
+  Running `mcp-publisher` locally was not allowed in this session; it runs in CI. Goes live with the same run as 3.1.
 
-### [ ] 3.3 Self-hosted plugin marketplace check
+### [x] 3.3 Self-hosted plugin marketplace check
 - Fresh Claude Code: `/plugin marketplace add pncodes10/Phone-pilot` → `/plugin install phone-pilot@phone-pilot`
   → pairing prompt → `get_screen` works. Fix anything that breaks. Document in README quick start.
+- Status: done 2026-12-07. `claude plugin install phone-pilot --marketplace pncodes10/Phone-pilot` from GitHub →
+  0.19.0 installed, enabled, both userConfig options listed; with nothing set `get_screen` asks for a pairing code;
+  with `PHONE_PAIRING` in the environment `get_screen` read the owner's phone through the relay (lock screen).
+  Test install removed afterwards. The interactive settings dialog itself is not testable here (pending list).
 
-### [ ] 3.4 Skill listings
+### [~] 3.4 Skill listings
 - Make sure `skills/phone-pilot-test/SKILL.md` front-matter matches the Agent Skills open standard (agentskills.io):
   `name`, `description`, optional `license`. Consider renaming the skill to `phone-pilot` (the "-test" suffix reads
   as temporary); if renamed, update the synced copies and the plugin.
 - Submit PRs to community lists (each a GATE): awesome-mcp-servers, awesome-agent-skills / awesome-claude-code.
   Claude drafts the one-line entry; owner approves each PR.
+- Status: front matter has `name`, `description`, now `license: "MIT"`; description no longer promises "read app
+  logs" (it reads on-screen text only). Troubleshooting notes the 0.19 password-field refusal. **Not renamed**
+  (recommendation: keep `phone-pilot-test`; renaming breaks existing installs and synced copies for little gain;
+  owner can overrule). List entries drafted in `docs/outreach/community-lists.md`; the PRs are the owner's
+  (pending list), best after 3.1.
 
 ---
 

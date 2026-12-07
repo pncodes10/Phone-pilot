@@ -1,6 +1,7 @@
 ---
 name: "phone-pilot-test"
-description: "Drive the user's Android phone through the Phone Pilot app (shared Cloudflare relay, Wi-Fi bridge + tunnel, or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts and saved scripts, install builds and read app logs."
+description: "Drive the user's Android phone through the Phone Pilot app (shared Cloudflare relay, Wi-Fi bridge + tunnel, or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts and saved scripts, install builds and read full on-screen text such as an app's log view."
+license: "MIT"
 ---
 
 # Driving the phone with Phone Pilot
