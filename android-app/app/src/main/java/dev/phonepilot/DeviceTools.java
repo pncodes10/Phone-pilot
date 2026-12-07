@@ -642,7 +642,8 @@ public final class DeviceTools {
                 a = a == null ? new JSONObject() : new JSONObject(a.toString());
                 boolean optional = a.optBoolean("optional", false);
                 a.remove("optional");
-                if (optional && !a.has("wait")) a.put("wait", 1);   // a popup that isn't there: don't wait long
+                // A popup that isn't there: give up as soon as the screen has settled without it (at most 1 s).
+                if (optional && !a.has("wait")) { a.put("wait", 1); a.put("_settled_skip", true); }
                 a.put("observe", false);
                 if (!o.inApp.isEmpty() && !a.has("in_app")) a.put("in_app", o.inApp);
                 stepTitle = describeAction(n, a);
@@ -899,10 +900,14 @@ public final class DeviceTools {
         if (text.isEmpty() && rid.isEmpty()) return 0;
         long t0 = SystemClock.uptimeMillis();
         long end = t0 + (long) (Math.min(30, Math.max(0, in.optDouble("wait", 2))) * 1000);
+        boolean settledSkip = in.optBoolean("_settled_skip", false);
         while (!present(text, rid, exact, null)) {
-            long left = end - SystemClock.uptimeMillis();
+            long now = SystemClock.uptimeMillis();
+            long left = end - now;
             if (left <= 0) break;
-            PilotService.sleep(Math.min(250, left));
+            // Optional step: the screen has been still for 400 ms and the target isn't on it, so it isn't coming.
+            if (settledSkip && now - t0 >= 150 && now - svc.lastUiEvent >= 400) break;
+            PilotService.sleep(Math.min(settledSkip ? 100 : 250, left));
         }
         return SystemClock.uptimeMillis() - t0;
     }
