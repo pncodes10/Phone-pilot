@@ -103,7 +103,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
     → `Log.java`. New pairing code button → `MainActivity.java` l.412.
   - Gap to consider (not a blocker): the bridge is plain HTTP on the LAN; policy says so plainly.
 
-### [ ] 1.5 Hosted pages for the privacy policy and landing page
+### [x] 1.5 Hosted pages for the privacy policy and landing page
 - Enable GitHub Pages from `/docs` on `main` (owner clicks it in repo Settings → Pages) **or** keep the GitHub
   blob URL of `docs/PRIVACY.md` (acceptable as a "clear, accessible link").
 - Add `docs/index.md` short landing page (what it is, 3 GIFs/screens, install links, privacy link).
