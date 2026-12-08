@@ -211,7 +211,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
     text mentions "POST /upload" (bridge internals); `batch`/`save_script`/`run_script` use "prefer this" /
     "check list_scripts first" phrasing (same-server, allowed, but could be softer).
 
-### [~] 2.4 Safety hardening that reviewers will look for
+### [x] 2.4 Safety hardening that reviewers will look for
 - App: a visible "Claude is controlling this phone" indicator already exists (status strip)? Confirm, screenshot for listing.
 - App: optional **block list** of packages the agent may never tap in (defaults: banking/payments are hard to list
   generically, so instead: default-on rule "refuse to type into password fields" (`isPassword()` nodes)). Check
@@ -227,6 +227,10 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   Compiles with `javac` against android-all 14. README "Safety limits" updated ("from app 0.19").
   Limit: PIN pads drawn as separate buttons (not a password field) can't be detected generically; the skill rule
   still applies there.
+- **Verified 2026-12-08 on the owner's phone (0.19):** on a public demo page with an email box and a password box,
+  `type_text res_id=email` typed normally; `type_text res_id=pwd text=dummy123` answered "This is a password or
+  PIN field… Nothing was typed."; the same via `tap_text Password: + type_text` in a batch failed at the type step
+  with the same message; the password box stayed empty.
 
 ### [x] 2.5 Dependencies and packaging check (policy 5.G)
 - `pyproject.toml`: confirm `cryptography` lower bound is current; `requires-python` ok.
@@ -301,7 +305,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 4: Claude Directory submission
 
-### [~] 4.1 Pre-submission checklist (run, record results here)
+### [x] 4.1 Pre-submission checklist (run, record results here)
 - `claude plugin validate .` clean.
 - MCP Inspector: every tool returns a successful result for valid input with a connected phone (record a table).
 - README ≥ 40 words, disclosure section present; LICENSE; privacy URL; SECURITY.md; contact email.
@@ -330,7 +334,31 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
     **Still to run with the phone unlocked (pending list):** tap_id, tap_text, tap, long_press, swipe, scroll,
     scroll_to, type_text (incl. password refusal on 0.19), press_button, launch_app, open_url, ask_user, batch,
-    save_script, run_script, delete_script, install_apk, set_pairing, save_test_file, run_test_file.
+    **Done 2026-12-08 (app 0.19, phone unlocked, Settings app, nothing changed), through the MCP server:**
+
+    | Tool | Result | Time | First line |
+    |---|---|---|---|
+    | set_pairing | ok | 1.9 s | Connected. |
+    | launch_app | ok | 2.5 s | Launched com.android.settings. |
+    | scroll | ok | 3.9 s | Swiped. |
+    | swipe | ok | 2.5 s | Swiped. |
+    | scroll_to | ok | 4.1 s | Found "About phone" after 2 swipes. |
+    | tap_id | ok | 1.8 s | Clicked [12] LinearLayout "About phone". |
+    | press_button | ok | 1.6 s | Pressed back. |
+    | tap_text | ok | 1.2 s | Clicked "About phone". |
+    | tap | ok | 0.6 s | Tapped (540,1200). (in a batch) |
+    | long_press | ok | 2.2 s | Long-pressed (540,300). |
+    | type_text | ok | 0.7 s | Typed "test@example.com". (+ password refusal, see 2.4) |
+    | open_url | ok | – | opened GitHub, PyPI, demo pages |
+    | batch | ok | 2.5 s | all steps passed (3 ran of 3) |
+    | save_script / run_script / delete_script | ok | 0.9 / 1.2 / 0.8 s | all steps passed (2 ran of 2) |
+    | save_test_file / run_test_file | ok | 0.8 / 8.2 s | YAML: PASSED 4 passed, 0 failed |
+    | ask_user | ok | 1.0 s | shown; Done answered earlier the same day; clear=true withdraws |
+    | status | ok | 1.1 s | Status set. |
+    | install_apk | ok (expected error) | 1.2 s | check=true with nothing running: "No install has been started…". A real install was not repeated: the 0.19 self-update was installed the same day. |
+
+    Every listed tool answers correctly for valid input. Not repeated here: a real `install_apk` (it would restart
+    the app and drop relay mode, see the note under "Pending").
 
 ### [~] 4.2 Listing assets
 - Icon (square PNG, simple phone + cursor/pilot motif, original art); 3-5 screenshots (phone status strip,
@@ -410,10 +438,11 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 5. ~~PyPI trusted publisher + publish~~ **done 2026-12-08** (PyPI 0.19.0 and MCP Registry live).
 
 **With the phone unlocked (Claude drives, owner watches):**
-6. Update the app to **0.19** (the app offers it on the home screen: tap Install).
-7. Verify 2.4: Claude types into a password field on a harmless screen and must get the refusal.
-8. Finish the 4.1 tool table: taps, typing, scroll, buttons, launch/open, ask_user, batch, saved scripts,
-   install, test files — on a built-in app such as Clock or Settings.
+6. ~~Update the app to 0.19~~ **done 2026-12-08.** Finding: after the self-update, relay mode came back **off**;
+   the owner had to turn the Claude app tile on again. Worth fixing in 0.20 (remember relay/bridge state and
+   restart it after an update).
+7. ~~Verify 2.4 password refusal~~ **done 2026-12-08.**
+8. ~~Finish the 4.1 tool table~~ **done 2026-12-08** (all 29 tools).
 9. Screenshots (4.2) and the demo video/GIFs (5.1) per `docs/outreach/demo-script.md`.
 10. Optional clean-up from earlier sessions: delete the saved phone script `netflix-sultan-play`.
 
@@ -448,3 +477,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-07: 2.6 released 0.19 (verified signature). 3.1/3.2 publish workflow ready; 3.3 GitHub install tested; 3.4 skill front matter + list drafts. 4.1-4.3 icon, checklist, portal answers. 5.x drafts, issue forms, F-Droid assessment. Remaining items in "Pending for the owner".
 - 2026-12-08: pending step 1 done on the owner's phone: Pages on (main /docs), private vulnerability reporting on, 0.19 release notes pasted. Note: GitHub's web buttons ignored accessibility clicks; coordinate taps worked.
 - 2026-12-08: 3.1 + 3.2 done: PyPI phone-pilot-mcp 0.19.0 and MCP Registry io.github.pncodes10/phone-pilot 0.19.0 live (owner did login + 2FA; Claude did the publisher form and the workflow).
+- 2026-12-08: app updated to 0.19 on the phone; password refusal verified (direct + batch); all 29 tools pass through the MCP server (4.1 done). Found: relay mode is off after a self-update.
