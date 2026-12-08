@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon foreground: a paper plane flying out of a phone (same art as .claude-plugin/icon.png). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.06970" android:scaleY="0.06970" android:translateX="18.315" android:translateY="18.315">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="36" android:pathData="M396,182 H628 A64,64 0 0 1 692,246 V778 A64,64 0 0 1 628,842 H396 A64,64 0 0 1 332,778 V246 A64,64 0 0 1 396,182 Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M471,226 H553 A9,9 0 0 1 562,235 V235 A9,9 0 0 1 553,244 H471 A9,9 0 0 1 462,235 V235 A9,9 0 0 1 471,226 Z"/>
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.9" android:pathData="M412.0,700.0 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M406.2,662.4 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M415.0,625.7 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M439.9,597.3 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M471.0,575.1 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M500.2,550.9 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M516.8,517.2 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z M514.6,479.4 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z"/>
+        <group android:translateX="560" android:translateY="330" android:rotation="-20">
+            <path android:fillColor="#FFFFFF" android:pathData="M-150,40 L170,-90 L40,150 L0,60 Z"/>
+            <path android:fillColor="#FDE2E4" android:pathData="M0,60 L170,-90 L-10,110 Z"/>
+        </group>
+    </group>
+</vector>
