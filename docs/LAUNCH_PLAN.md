@@ -360,15 +360,15 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
     Every listed tool answers correctly for valid input. Not repeated here: a real `install_apk` (it would restart
     the app and drop relay mode, see the note under "Pending").
 
-### [~] 4.2 Listing assets
+### [x] 4.2 Listing assets
 - Icon (square PNG, simple phone + cursor/pilot motif, original art); 3-5 screenshots (phone status strip,
   Claude chat driving a sample app, test report); 30-60 s demo video (screen recording of the phone + terminal).
 - Short description (≤ 1 line) and long description; data-handling answers drafted from `docs/PRIVACY.md`.
 - Put drafts in `docs/listing/` (text) and `docs/listing/img/` (images).
-- Status: icon done (`.claude-plugin/icon.png`, 1024×1024, original: phone with a numbered list and a pointer
-  tapping one row; teal→indigo). Short + long descriptions and data-handling answers in
-  `docs/listing/portal-answers.md`. Screenshots (3) and demo GIF done 2026-12-08 in `docs/listing/img/`. Only the
-  owner's icon approval is left.
+- Status: icon chosen by the owner 2026-12-08 (`.claude-plugin/icon.png`, 1024×1024, original art: a paper plane
+  flying out of a phone outline, orange→red; picked from five options). Short + long descriptions and
+  data-handling answers in `docs/listing/portal-answers.md`. Screenshots (3) and demo GIF done 2026-12-08 in
+  `docs/listing/img/`.
 
 ### [~] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
 - Owner does the portal steps (paid plan account needed); Claude prepares every field's text in
@@ -453,8 +453,7 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 10. Optional clean-up from earlier sessions: delete the saved phone script `netflix-sultan-play`.
 
 **Decisions and outward-facing steps:**
-11. **Icon** — check `.claude-plugin/icon.png`; the portal takes the icon only on the first save, so change it
-    before submitting if you want something else.
+11. ~~**Icon**~~ **done 2026-12-08:** the owner chose the paper-plane icon (option C).
 12. Skill name: keep `phone-pilot-test` (Claude's recommendation) or rename.
 13. **Directory submission (4.3)** — at claude.ai/directory/manage with a paid-plan account, pasting from
     `docs/listing/portal-answers.md`. Best after 1–3 and 5–9, and after Anthropic's reply to the scope email if it
@@ -486,3 +485,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: app updated to 0.19 on the phone; password refusal verified (direct + batch); all 29 tools pass through the MCP server (4.1 done). Found: relay mode is off after a self-update.
 - 2026-12-08: 5.1 demo recorded on the owner's phone and trimmed to 31.5 s; GIF added to README and Pages.
 - 2026-12-08: 4.2 listing screenshots (3) taken from the demo recording; captions in portal-answers.md.
+- 2026-12-08: owner chose a new plugin icon (paper plane, option C of five); 4.2 done.
