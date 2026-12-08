@@ -444,8 +444,8 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 
 **With the phone unlocked (Claude drives, owner watches):**
 6. ~~Update the app to 0.19~~ **done 2026-12-08.** Finding: after the self-update, relay mode came back **off**;
-   the owner had to turn the Claude app tile on again. Worth fixing in 0.20 (remember relay/bridge state and
-   restart it after an update).
+   the owner had to turn the Claude app tile on again. **Fixed in 0.20** (relay/bridge state is remembered
+   and restored after a self-update).
 7. ~~Verify 2.4 password refusal~~ **done 2026-12-08.**
 8. ~~Finish the 4.1 tool table~~ **done 2026-12-08** (all 29 tools).
 9. ~~Screenshots (4.2) and demo (5.1)~~ **done 2026-12-08**: 3 screenshots in `docs/listing/img/` (captions in
@@ -486,3 +486,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: 5.1 demo recorded on the owner's phone and trimmed to 31.5 s; GIF added to README and Pages.
 - 2026-12-08: 4.2 listing screenshots (3) taken from the demo recording; captions in portal-answers.md.
 - 2026-12-08: owner chose a new plugin icon (paper plane, option C of five); 4.2 done.
+- 2026-12-08: app 0.20 released: relay mode / bridge come back on after a self-update; new paper-plane launcher icon.

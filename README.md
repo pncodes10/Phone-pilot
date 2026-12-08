@@ -100,8 +100,8 @@ Ask Claude things like:
 
 ## Safety limits
 
-- You start every session on the phone (relay mode or the bridge is off until you turn it on), and **Stop** on the
-  phone ends it at any time. **Pause** holds new commands until you resume.
+- You start every session on the phone (relay mode or the bridge is off until you turn it on; from 0.20 an app
+  update turns it back on only if it was on before), and **Stop** on the phone ends it at any time. **Pause** holds new commands until you resume.
 - **App guard:** set `PHONE_APP=com.example.app` (comma-separated for several) and taps, typing and gestures are
   refused whenever another app is in front.
 - The app itself refuses to type into password and PIN fields (from app 0.19), whoever asks: an agent, a batch,

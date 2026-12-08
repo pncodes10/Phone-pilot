@@ -195,6 +195,7 @@ final class Updater {
     }
 
     private static void commit(final Context c, File f) throws Exception {
+        PilotService.noteUpdate(c);
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(c.getPackageName());

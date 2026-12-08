@@ -78,6 +78,48 @@ public class PilotService extends AccessibilityService {
         instance = this;
         panel.register();
         Log.add("Accessibility service connected.");
+        resumeAfterUpdate();
+    }
+
+    /**
+     * Called just before Phone Pilot installs an update of itself. Remembers whether relay mode and the Wi-Fi bridge
+     * were on, so they come back by themselves once the updated app starts, instead of silently staying off.
+     */
+    static void noteUpdate(android.content.Context c) {
+        PilotService s = instance;
+        c.getSharedPreferences("pilot", MODE_PRIVATE).edit()
+                .putBoolean("resumeRelay", s != null && s.relay.isRunning())
+                .putBoolean("resumeBridge", s != null && s.remote.isRunning())
+                .putLong("resumeAt", System.currentTimeMillis()).apply();
+    }
+
+    /**
+     * Turns relay mode / the bridge back on after a self-update, only if they were on when the update started (the
+     * person had already turned them on), the app really was updated since then, and it was less than 15 minutes ago.
+     */
+    private void resumeAfterUpdate() {
+        android.content.SharedPreferences p = getSharedPreferences("pilot", MODE_PRIVATE);
+        long at = p.getLong("resumeAt", 0);
+        if (at == 0) return;
+        boolean relayWas = p.getBoolean("resumeRelay", false), bridgeWas = p.getBoolean("resumeBridge", false);
+        p.edit().remove("resumeAt").remove("resumeRelay").remove("resumeBridge").apply();
+        long updated;
+        try { updated = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime; }
+        catch (Exception e) { return; }
+        if (updated < at || System.currentTimeMillis() - at > 15 * 60 * 1000L) return;
+        if (relayWas && !relay.isRunning()) {
+            try {
+                relay.start(p.getString("relayServer", RelayClient.DEFAULT_SERVER).trim(), p.getString("pairing", ""),
+                        p.getString("relayToken", "").trim());
+                Log.add("Relay mode was on before the update: turned it back on.");
+            } catch (Exception e) { Log.add("Could not turn relay mode back on after the update: " + e.getMessage()); }
+        }
+        if (bridgeWas && !remote.isRunning()) {
+            try {
+                remote.start(p.getString("token", ""));
+                Log.add("The Wi-Fi bridge was on before the update: turned it back on.");
+            } catch (Exception e) { Log.add("Could not turn the bridge back on after the update: " + e.getMessage()); }
+        }
     }
 
     @Override

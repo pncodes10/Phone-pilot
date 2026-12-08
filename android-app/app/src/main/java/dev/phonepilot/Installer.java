@@ -191,6 +191,7 @@ final class Installer {
             String before = installedVersion(pm, info.packageName);
 
             j.stage = "Installing " + what;
+            if (info.packageName.equals(svc.getPackageName())) PilotService.noteUpdate(svc);
             commit(j, apks, info.packageName);
 
             boolean self = info.packageName.equals(svc.getPackageName());
