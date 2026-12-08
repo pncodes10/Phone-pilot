@@ -11,6 +11,11 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
 - **Version:** 0.19.0
 - **Category:** Developer tools / Testing (or "Productivity" if no developer category)
 - **Icon:** `.claude-plugin/icon.png` (1024×1024). The portal takes the icon only the first time the plugin is saved.
+- **Screenshots** (1080×2340 PNG, in `docs/listing/img/`, privacy-checked):
+  1. `01-status-strip.png`: "Claude is tapping through an app; the strip at the top shows each action, with Pause and Stop."
+  2. `02-ask-user.png`: "When a person is needed, Claude rings the phone and waits for you to tap Done."
+  3. `03-saved-script.png`: "Flows are saved on the phone and replayed after every build, without the AI."
+- **Demo:** `docs/listing/img/demo.gif` (31.5 s); the owner keeps the MP4 for fields that take a video.
 - **Licence:** MIT
 - **Short description (one line):** Let Claude open, tap through and test the apps you're building on your own
   Android phone.

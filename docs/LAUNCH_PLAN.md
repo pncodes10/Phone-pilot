@@ -367,7 +367,8 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - Put drafts in `docs/listing/` (text) and `docs/listing/img/` (images).
 - Status: icon done (`.claude-plugin/icon.png`, 1024×1024, original: phone with a numbered list and a pointer
   tapping one row; teal→indigo). Short + long descriptions and data-handling answers in
-  `docs/listing/portal-answers.md`. **Screenshots and demo video need the unlocked phone** (pending list).
+  `docs/listing/portal-answers.md`. Screenshots (3) and demo GIF done 2026-12-08 in `docs/listing/img/`. Only the
+  owner's icon approval is left.
 
 ### [~] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
 - Owner does the portal steps (paid plan account needed); Claude prepares every field's text in
@@ -382,7 +383,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 5: Promotion (after 3.x at least; ideally after 4.3 is accepted)
 
-### [~] 5.1 Demo content
+### [x] 5.1 Demo content
 - 60 s video: "I asked Claude to test my app on my phone": install build → tap through → timing report.
 - 3 short GIFs for README/landing page.
 - Status: shot list, screenshot list and GIF ideas in `docs/outreach/demo-script.md`. **Demo recorded 2026-12-08**
@@ -390,7 +391,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   (idle parts, the Claude chat, the notification shade and the home screen cut; privacy-checked frame by frame).
   GIF in README and the Pages site: `docs/listing/img/demo.gif` (360 px, 546 KB). The MP4 (277 KB) is not
   committed: the plugin directory allows no non-image binaries; the owner keeps it for the listing and posts.
-  Still open: screenshots (4.2) and a "test my own app" video with the terminal, if wanted.
+  Screenshots taken from the same recording (see 4.2). The owner decided a terminal video is not needed.
 
 ### [~] 5.2 Launch posts (each a GATE; owner posts from their accounts)
 - Drafts in `docs/outreach/`: Show HN, r/ClaudeAI, r/androiddev, r/mcp, X/LinkedIn thread, dev.to article
@@ -447,8 +448,8 @@ Everything below needs the owner's account, phone or decision. Claude did all th
    restart it after an update).
 7. ~~Verify 2.4 password refusal~~ **done 2026-12-08.**
 8. ~~Finish the 4.1 tool table~~ **done 2026-12-08** (all 29 tools).
-9. Screenshots (4.2) per `docs/outreach/demo-script.md`. Demo video/GIF (5.1) **done 2026-12-08**; upload the
-   MP4 yourself where a video is wanted (directory listing, posts).
+9. ~~Screenshots (4.2) and demo (5.1)~~ **done 2026-12-08**: 3 screenshots in `docs/listing/img/` (captions in
+   `portal-answers.md`), GIF in the README. Upload the MP4 yourself where a video is wanted.
 10. Optional clean-up from earlier sessions: delete the saved phone script `netflix-sultan-play`.
 
 **Decisions and outward-facing steps:**
@@ -484,3 +485,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: 3.1 + 3.2 done: PyPI phone-pilot-mcp 0.19.0 and MCP Registry io.github.pncodes10/phone-pilot 0.19.0 live (owner did login + 2FA; Claude did the publisher form and the workflow).
 - 2026-12-08: app updated to 0.19 on the phone; password refusal verified (direct + batch); all 29 tools pass through the MCP server (4.1 done). Found: relay mode is off after a self-update.
 - 2026-12-08: 5.1 demo recorded on the owner's phone and trimmed to 31.5 s; GIF added to README and Pages.
+- 2026-12-08: 4.2 listing screenshots (3) taken from the demo recording; captions in portal-answers.md.
