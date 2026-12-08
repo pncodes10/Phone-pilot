@@ -8,7 +8,9 @@ typing through Android's accessibility service. It comes with an MCP server, a c
 Claude Code plugin with a testing skill. The agent can install your builds, run replayable YAML test scripts, save
 flows on the phone and hand control back to you whenever a person is needed.
 
-<!-- Demo GIF goes here (launch plan step 5.1). -->
+<p align="center"><img src="docs/listing/img/demo.gif" width="300"
+  alt="Claude taps 12 × 7 = 84 in Calculator, asks the person to check it on an orange card, then a saved script replays the same steps"></p>
+<p align="center"><sub>Claude drives the phone through Phone Pilot (real time, idle pauses cut). The strip at the top shows each action.</sub></p>
 
 Phone Pilot is an independent project. It is not made or endorsed by Anthropic or any phone maker.
 

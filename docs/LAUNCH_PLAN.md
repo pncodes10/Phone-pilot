@@ -385,8 +385,12 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 ### [~] 5.1 Demo content
 - 60 s video: "I asked Claude to test my app on my phone": install build → tap through → timing report.
 - 3 short GIFs for README/landing page.
-- Status: shot list, screenshot list and GIF ideas in `docs/outreach/demo-script.md`. Recording needs the owner
-  and the unlocked phone (pending list).
+- Status: shot list, screenshot list and GIF ideas in `docs/outreach/demo-script.md`. **Demo recorded 2026-12-08**
+  (Claude drives Calculator: 12 × 7 = 84, `ask_user` card, saved script replays it). Trimmed from 116 s to 31.5 s
+  (idle parts, the Claude chat, the notification shade and the home screen cut; privacy-checked frame by frame).
+  GIF in README and the Pages site: `docs/listing/img/demo.gif` (360 px, 546 KB). The MP4 (277 KB) is not
+  committed: the plugin directory allows no non-image binaries; the owner keeps it for the listing and posts.
+  Still open: screenshots (4.2) and a "test my own app" video with the terminal, if wanted.
 
 ### [~] 5.2 Launch posts (each a GATE; owner posts from their accounts)
 - Drafts in `docs/outreach/`: Show HN, r/ClaudeAI, r/androiddev, r/mcp, X/LinkedIn thread, dev.to article
@@ -443,7 +447,8 @@ Everything below needs the owner's account, phone or decision. Claude did all th
    restart it after an update).
 7. ~~Verify 2.4 password refusal~~ **done 2026-12-08.**
 8. ~~Finish the 4.1 tool table~~ **done 2026-12-08** (all 29 tools).
-9. Screenshots (4.2) and the demo video/GIFs (5.1) per `docs/outreach/demo-script.md`.
+9. Screenshots (4.2) per `docs/outreach/demo-script.md`. Demo video/GIF (5.1) **done 2026-12-08**; upload the
+   MP4 yourself where a video is wanted (directory listing, posts).
 10. Optional clean-up from earlier sessions: delete the saved phone script `netflix-sultan-play`.
 
 **Decisions and outward-facing steps:**
@@ -478,3 +483,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: pending step 1 done on the owner's phone: Pages on (main /docs), private vulnerability reporting on, 0.19 release notes pasted. Note: GitHub's web buttons ignored accessibility clicks; coordinate taps worked.
 - 2026-12-08: 3.1 + 3.2 done: PyPI phone-pilot-mcp 0.19.0 and MCP Registry io.github.pncodes10/phone-pilot 0.19.0 live (owner did login + 2FA; Claude did the publisher form and the workflow).
 - 2026-12-08: app updated to 0.19 on the phone; password refusal verified (direct + batch); all 29 tools pass through the MCP server (4.1 done). Found: relay mode is off after a self-update.
+- 2026-12-08: 5.1 demo recorded on the owner's phone and trimmed to 31.5 s; GIF added to README and Pages.
