@@ -254,7 +254,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 
 ## Phase 3: Publish to free, no-review channels 🔒 each one is a GATE
 
-### [~] 3.1 PyPI: `phone-pilot-mcp`
+### [x] 3.1 PyPI: `phone-pilot-mcp`
 - Preferred: **Trusted Publishing** (no token in repo). Owner creates the PyPI account/project "pending publisher"
   pointing at this repo + workflow `publish-pypi.yml`; Claude adds that workflow (on tag `v*` or manual dispatch,
   builds, `pypa/gh-action-pypi-publish`).
@@ -262,14 +262,20 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - Status: workflow `.github/workflows/publish.yml` added (manual dispatch on main only; builds, `twine check`,
   `pypa/gh-action-pypi-publish` with Trusted Publishing, environment `pypi`). **Waiting for the owner** to add the
   pending publisher on pypi.org (exact values in the workflow header and the pending list), then run the workflow.
+- **Done 2026-12-08:** owner logged in on the phone and set up PyPI 2FA (required); Claude added the pending
+  publisher (phone-pilot-mcp / pncodes10 / Phone-pilot / publish.yml / pypi) and dispatched `publish.yml` → both
+  jobs succeeded. https://pypi.org/project/phone-pilot-mcp/ 0.19.0 (License-Expression MIT); fresh
+  `uvx --from "phone-pilot-mcp[relay]" phone-pilot-mcp` answers initialize + tools/list. README switched to uvx.
+  Next release: bump versions, then run **publish** again (PyPI won't accept the same version twice).
 
-### [~] 3.2 MCP Registry
+### [x] 3.2 MCP Registry
 - `server.json` already exists (name `io.github.pncodes10/phone-pilot`). Validate with `mcp-publisher validate`.
 - Add a GitHub Action job after PyPI publish: `mcp-publisher login github-oidc` + `mcp-publisher publish`.
 - Done when: the server appears in the registry API search for `phone-pilot`.
 - Status: `server.json` validates against the 2025-12-11 registry schema (jsonschema). Job `mcp-registry` in
   `publish.yml` runs after PyPI: waits for the version on PyPI, `mcp-publisher login github-oidc` + `publish`.
   Running `mcp-publisher` locally was not allowed in this session; it runs in CI. Goes live with the same run as 3.1.
+- **Done 2026-12-08:** registry API lists `io.github.pncodes10/phone-pilot` 0.19.0, status active.
 
 ### [x] 3.3 Self-hosted plugin marketplace check
 - Fresh Claude Code: `/plugin marketplace add pncodes10/Phone-pilot` → `/plugin install phone-pilot@phone-pilot`
@@ -401,11 +407,7 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 4. Optional: enable Discussions (Settings → General → Features).
 
 **Publishing (one-time setup, then one click):**
-5. **PyPI trusted publisher** — pypi.org → Account → Publishing → Add a new pending publisher: project
-   `phone-pilot-mcp`, owner `pncodes10`, repository `Phone-pilot`, workflow `publish.yml`, environment `pypi`.
-   Then GitHub → Actions → **publish** → Run workflow (main). That publishes to PyPI and then the MCP Registry
-   (3.1 + 3.2). Afterwards tell Claude to switch the README quick start back to `uvx phone-pilot-mcp` and to verify
-   both listings. (GitHub may ask to create the `pypi` environment; the workflow creates it on first run.)
+5. ~~PyPI trusted publisher + publish~~ **done 2026-12-08** (PyPI 0.19.0 and MCP Registry live).
 
 **With the phone unlocked (Claude drives, owner watches):**
 6. Update the app to **0.19** (the app offers it on the home screen: tap Install).
@@ -445,3 +447,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-07: 2.5 packaging check passed.
 - 2026-12-07: 2.6 released 0.19 (verified signature). 3.1/3.2 publish workflow ready; 3.3 GitHub install tested; 3.4 skill front matter + list drafts. 4.1-4.3 icon, checklist, portal answers. 5.x drafts, issue forms, F-Droid assessment. Remaining items in "Pending for the owner".
 - 2026-12-08: pending step 1 done on the owner's phone: Pages on (main /docs), private vulnerability reporting on, 0.19 release notes pasted. Note: GitHub's web buttons ignored accessibility clicks; coordinate taps worked.
+- 2026-12-08: 3.1 + 3.2 done: PyPI phone-pilot-mcp 0.19.0 and MCP Registry io.github.pncodes10/phone-pilot 0.19.0 live (owner did login + 2FA; Claude did the publisher form and the workflow).

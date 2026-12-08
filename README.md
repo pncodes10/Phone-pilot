@@ -36,12 +36,14 @@ You can also leave them empty and give the code to Claude when it asks (kept for
 `pip install cryptography`. In a cloud session (claude.ai/code), allow the relay host
 `phonepilot-relay.ppilot-2702dc.workers.dev` once in the environment's network settings.
 
-**3. Other MCP clients** (Claude Desktop, Cursor, VS Code): from a checkout of this repo, run
-`python3 phone_app_mcp.py` with `PHONE_PAIRING` in its environment. It needs only Python 3.9+. [`PYPI.md`](PYPI.md) has
-client config examples; they use `uvx phone-pilot-mcp`, which works once the package is on PyPI. Until then, use
-`python3 /full/path/to/phone_app_mcp.py` as the command.
+**3. Other MCP clients** (Claude Desktop, Cursor, VS Code): the server is on PyPI as
+[`phone-pilot-mcp`](https://pypi.org/project/phone-pilot-mcp/) and in the MCP Registry as
+`io.github.pncodes10/phone-pilot`. Run it with `uvx --from "phone-pilot-mcp[relay]" phone-pilot-mcp` and
+`PHONE_PAIRING` in its environment (plain `uvx phone-pilot-mcp` is enough for the Wi-Fi bridge). It needs only
+Python 3.9+. Config examples: [`PYPI.md`](PYPI.md). From a checkout: `python3 phone_app_mcp.py`.
 
-**Command line / sandboxes:** `python3 phonectl.py get_screen` with `PHONE_PAIRING` set, one command per action.
+**Command line / sandboxes:** `pip install "phone-pilot-mcp[relay]"`, then `phonectl get_screen` with
+`PHONE_PAIRING` set, one command per action (or `python3 phonectl.py` from a checkout).
 
 The pairing code and the bridge token work like passwords: anyone who has one can control the phone while relay mode
 or the bridge is on. Tap **New pairing code** in the app to cut off an old one.
