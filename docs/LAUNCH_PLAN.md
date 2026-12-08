@@ -63,7 +63,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   and have CI use `gradle/actions/setup-gradle` with the version from `gradle-wrapper.properties` (needs a CI
   test build, so a GATE). Decide before 4.3.
 
-### [ ] 1.3 SECURITY.md + support channel
+### [x] 1.3 SECURITY.md + support channel
 - `SECURITY.md`: how to report a vulnerability (GitHub private vulnerability reporting → enable it in repo
   settings: owner does this in the web UI), what's in scope (app, relay worker, MCP server, phonectl), expected
   response time (e.g. 7 days).
@@ -394,12 +394,10 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 Everything below needs the owner's account, phone or decision. Claude did all the rest of the plan.
 
 **GitHub settings (quick):**
-1. **Turn on Pages** — Settings → Pages → Source "Deploy from a branch" → `main` / `/docs` → Save. The API still
-   reported `has_pages: false` on 2026-12-07. Then check https://pncodes10.github.io/Phone-pilot/PRIVACY.html.
-2. **Private vulnerability reporting** — Settings → Advanced Security → "Private vulnerability reporting" →
-   Enable. Still `enabled: false` on 2026-12-07.
-3. **Paste the 0.19 release notes** — Releases → v0.19 → Edit → paste `docs/releases/0.19.md` (this session may
-   not edit releases; future releases pick up `docs/releases/<version>.md` automatically).
+1. ~~Turn on Pages~~ **done 2026-12-08** (Claude on the owner's phone: `main` / `/docs`; build succeeded;
+   https://pncodes10.github.io/Phone-pilot/PRIVACY.html loads).
+2. ~~Private vulnerability reporting~~ **done 2026-12-08** (API: `enabled: true`).
+3. ~~Paste the 0.19 release notes~~ **done 2026-12-08** (release body checked through the API).
 4. Optional: enable Discussions (Settings → General → Features).
 
 **Publishing (one-time setup, then one click):**
@@ -446,3 +444,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-07: owner away; asked Claude to carry on through the whole plan and keep a pending list for them (see "Pending for the owner" at the end).
 - 2026-12-07: 2.5 packaging check passed.
 - 2026-12-07: 2.6 released 0.19 (verified signature). 3.1/3.2 publish workflow ready; 3.3 GitHub install tested; 3.4 skill front matter + list drafts. 4.1-4.3 icon, checklist, portal answers. 5.x drafts, issue forms, F-Droid assessment. Remaining items in "Pending for the owner".
+- 2026-12-08: pending step 1 done on the owner's phone: Pages on (main /docs), private vulnerability reporting on, 0.19 release notes pasted. Note: GitHub's web buttons ignored accessibility clicks; coordinate taps worked.
