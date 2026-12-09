@@ -5,7 +5,7 @@ MCP client drive an Android phone running the Phone Pilot app. No USB cable or A
 On the phone: install Phone Pilot, turn on its accessibility service, then either
   - tap "Start Wi-Fi bridge" (same Wi-Fi, or behind a tunnel such as `cloudflared tunnel --url
     http://localhost:8765`), and copy the bridge address, or
-  - turn on "Claude app" (relay mode) and copy the pairing code.
+  - turn on "AI agent" (relay mode) and copy the pairing code.
 
 On the computer:
     claude mcp add phone -e PHONE_PAIRING="bridge:https://ADDRESS#TOKEN" -- uvx phone-pilot-mcp

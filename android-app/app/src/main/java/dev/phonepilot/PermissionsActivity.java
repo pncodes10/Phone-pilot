@@ -127,12 +127,12 @@ public class PermissionsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(4), dp(18), dp(24));
-        note(root, "What Claude may do on this phone through Phone Pilot. Changes are saved only after you confirm "
+        note(root, "What the agent may do on this phone through Phone Pilot. Changes are saved only after you confirm "
                 + "with your fingerprint, face or screen lock.");
 
         // ---- 1. Apps
         section(root, "Apps");
-        note(root, "Every app is off until you turn it on. Claude can only read and act in apps that are on. "
+        note(root, "Every app is off until you turn it on. The agent can only read and act in apps that are on. "
                 + "Phone Pilot itself and Android's Settings can never be controlled, so they are not listed.");
         appsCount = text("", 13, ACCENT, true);
         appsCount.setPadding(0, dp(8), 0, 0);
@@ -168,7 +168,7 @@ public class PermissionsActivity extends Activity {
 
         // ---- 2. Actions
         section(root, "Actions");
-        note(root, "What Claude may do in the apps that are on. All are on until you turn one off.");
+        note(root, "What the agent may do in the apps that are on. All are on until you turn one off.");
         for (final String[] a : Perms.ACTIONS) {
             final Switch sw = switchRow(root, a[1], a[2]);
             sw.setChecked(!draft.actionsOff.contains(a[0]));
@@ -183,7 +183,7 @@ public class PermissionsActivity extends Activity {
 
         // ---- 3. Installing apps
         section(root, "Installing apps");
-        installSwitch = switchRow(root, "Let Claude install apps",
+        installSwitch = switchRow(root, "Let the agent install apps",
                 "install_apk, and Android's install and permission dialogs. Off: both are blocked.");
         installSwitch.setChecked(draft.install);
         installSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
@@ -193,9 +193,9 @@ public class PermissionsActivity extends Activity {
         // ---- Notifications and quick settings (system interface)
         section(root, "Notifications and quick settings");
         sysUiSwitch = switchRow(root, "Notifications and quick settings",
-                "Lets Claude open the notification shade and read notifications (including one-time codes), use "
+                "Lets the agent open the notification shade and read notifications (including one-time codes), use "
                 + "quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and airplane mode (turning on airplane mode "
-                + "cuts Claude off), and the lock screen and power menu. Leave off unless you are testing notifications.");
+                + "cuts the agent off), and the lock screen and power menu. Leave off unless you are testing notifications.");
         sysUiSwitch.setChecked(draft.systemUi);
         sysUiSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton c, boolean on) { draft.systemUi = on; changed(); }
@@ -203,10 +203,10 @@ public class PermissionsActivity extends Activity {
 
         // ---- 4. Allowed websites
         section(root, "Allowed websites");
-        note(root, "Claude may only open these. None until you add one. A domain (example.com) also covers its "
-                + "subdomains; a link (https://example.com/app/) covers the pages under it. Checked when Claude opens a "
+        note(root, "The agent may only open these. None until you add one. A domain (example.com) also covers its "
+                + "subdomains; a link (https://example.com/app/) covers the pages under it. Checked when the agent opens a "
                 + "link, and in browsers from the address bar. Not checked: web pages inside other apps (they count as "
-                + "that app), and a page a link or redirect leads to, until Claude's next command.");
+                + "that app), and a page a link or redirect leads to, until the agent's next command.");
         siteList = new LinearLayout(this);
         siteList.setOrientation(LinearLayout.VERTICAL);
         root.addView(siteList, margins(-1, 6));
@@ -239,14 +239,14 @@ public class PermissionsActivity extends Activity {
         String[] rules = {
                 "Phone Pilot never types into password or PIN fields, whoever asks.",
                 "Password fields are never read out: screen reads show •••• and get_text refuses them.",
-                "Claude can't read or control Phone Pilot's own screens, including this one.",
-                "Claude can't open, read or control Android's Settings (including app info and accessibility settings).",
-                "Claude can never uninstall apps: uninstall confirmations and Uninstall buttons are refused.",
+                "The agent can't read or control Phone Pilot's own screens, including this one.",
+                "The agent can't open, read or control Android's Settings (including app info and accessibility settings).",
+                "The agent can never uninstall apps: uninstall confirmations and Uninstall buttons are refused.",
                 "These settings change only here, after your fingerprint, face or screen lock. No command can change them.",
                 "Nothing is read or done while you are confirming a change here.",
                 "When an app is installed, Play Protect warnings are always left to you.",
                 "Closing popups automatically never taps buttons that allow, pay, install, delete, send, accept or sign in.",
-                "Claude can only connect while you have turned on relay mode or the bridge here; Stop on the status strip ends it.",
+                "The agent can only connect while you have turned on relay mode or the bridge here; Stop on the status strip ends it.",
         };
         for (String r : rules) {
             TextView t = text("•  " + r, 13, TEXT, false);
@@ -350,7 +350,7 @@ public class PermissionsActivity extends Activity {
         if (adapter != null) adapter.notifyDataSetChanged();
         siteList.removeAllViews();
         if (draft.sites.isEmpty()) {
-            TextView none = text("No websites: Claude can't open any.", 13, MUTED, false);
+            TextView none = text("No websites: the agent can't open any.", 13, MUTED, false);
             none.setPadding(0, dp(4), 0, dp(4));
             siteList.addView(none);
         }
@@ -460,7 +460,7 @@ public class PermissionsActivity extends Activity {
         authenticating = true;
         BiometricPrompt p = new BiometricPrompt.Builder(this)
                 .setTitle("Confirm Phone Pilot permissions")
-                .setSubtitle("Changes what Claude may do on this phone")
+                .setSubtitle("Changes what the agent may do on this phone")
                 .setAllowedAuthenticators(auth)
                 .build();
         p.authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {

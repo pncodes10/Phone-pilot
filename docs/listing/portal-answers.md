@@ -102,7 +102,7 @@ No analytics, telemetry, accounts or ads anywhere.
 ## How a reviewer can test it (no account needed)
 1. Android 11+ phone or emulator: install https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk,
    allow restricted settings (Android 13+), turn on the Phone Pilot accessibility service.
-2. In the app turn on **Claude app** (relay mode) and tap **Share** to copy the pairing code.
+2. In the app turn on **AI agent** (relay mode) and tap **Share** to copy the pairing code.
 3. Install the plugin, paste the code into the `pairing` setting, and try any example prompt on a built-in app such
    as Settings or Clock. `examples/storage-planner.yaml` shows a sample YAML test.
 

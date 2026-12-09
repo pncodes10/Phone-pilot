@@ -6,10 +6,10 @@ version, see the [README](../README.md).
 
 ## The short answer
 
-Claude can't touch a phone by itself. It needs a **bridge**: a small program that gives Claude "tools" (take screenshot, read screen, tap, type, swipe, open app) and turns each tool call into a real action on the phone. The standard way to plug tools into Claude is an **MCP server**. So the solution is:
+An AI agent can't touch a phone by itself. It needs a **bridge**: a small program that gives the agent "tools" (take screenshot, read screen, tap, type, swipe, open app) and turns each tool call into a real action on the phone. The standard way to plug tools into an AI agent is an **MCP server**. So the solution is:
 
 ```
-Claude (Claude Code / Claude Desktop / your own app using the Claude API)
+AI agent (Claude Code, Claude Desktop, Cursor, VS Code, any MCP client, or your own app)
    │  MCP tool calls: screenshot, get_ui_elements, tap_element, type_text …
    ▼
 MCP server  (android_mcp.py in this folder, or the ready-made mobile-mcp)
@@ -18,7 +18,7 @@ MCP server  (android_mcp.py in this folder, or the ready-made mobile-mcp)
 Your Android phone (USB or Wi-Fi debugging on)
 ```
 
-Claude then works in a loop: look at the screen → decide → tap/type → look again, until the test is done.
+The agent then works in a loop: look at the screen → decide → tap/type → look again, until the test is done.
 
 ## Recommendation
 
@@ -26,23 +26,23 @@ Claude then works in a loop: look at the screen → decide → tap/type → look
 
 1. Install the app from [github.com/pncodes10/Phone-pilot releases](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk) (direct link to the newest
    `PhonePilot.apk`) and turn on its accessibility service (the app has a button for it).
-2. Tap **Start relay mode**, then **Share pairing code** and send it to your Claude chat.
-3. If Claude runs in a cloud session (claude.ai/code), allow the relay's address once in the environment's settings,
+2. Tap **Start relay mode**, then **Share pairing code** and send it to your agent chat.
+3. If the agent runs in a cloud session (e.g. Claude Code on the web, claude.ai/code), allow the relay's address once in the environment's settings,
    under Allowed domains: `phonepilot-relay.ppilot-2702dc.workers.dev`.
 
-Claude then controls the phone from the chat by running `phonectl.py`. Commands go through the shared Phone Pilot relay
+The agent then controls the phone from the chat by running `phonectl.py`. Commands go through the shared Phone Pilot relay
 (a small Cloudflare Worker, [`relay-worker/`](../relay-worker/README.md)) and are encrypted end to end with your pairing
 code, so the relay can't read or send anything. The pairing code stays the same until you tap "New pairing code". You
-pay nothing beyond your Claude plan. You can run your own relay instead (see `relay-worker/`) and type its address in
+pay nothing beyond your AI plan. You can run your own relay instead (see `relay-worker/`) and type its address in
 the app; the older ntfy.sh relay and the Wi-Fi bridge + Termux tunnel still work too.
 
-**Have an API key?** The app can also run Claude on the phone itself ("Run a task here"). The rest of this guide (ADB, Appium, the Wi-Fi bridge) is for when a computer is available.
+**Have an API key?** The app can also run an agent on the phone itself ("Run a task here", using the Claude API). The rest of this guide (ADB, Appium, the Wi-Fi bridge) is for when a computer is available.
 
 If you do have a computer:
 
 **For testing apps from your computer: Android + ADB + an MCP server.** It needs no root, no app on the phone, works with any app, and you can be running in ~10 minutes. It can also install builds and read crash logs, which the phone app can't.
 
-**For Claude running on the phone itself, or no cable: the Phone Pilot app** (Option C, built and in this folder).
+**For an agent running on the phone itself, or no cable: the Phone Pilot app** (Option C, built and in this folder).
 
 - Use **`android_mcp.py`** (this folder) if you want something small you fully understand and can extend (e.g. add your own test-specific tools).
 - Use **[mobile-mcp](https://github.com/mobile-next/mobile-mcp)** (`npx -y @mobilenext/mobile-mcp@latest`) if you want a maintained, ready-made server that also does iOS.
@@ -51,11 +51,11 @@ If you do have a computer:
 
 | Approach | Where it runs | Can do | Setup | Good for |
 |---|---|---|---|---|
-| **A. ADB + MCP server** (recommended) | Computer, phone on USB/Wi-Fi | Any app: tap, type, swipe, screenshots, UI tree, install APKs, logs | Easy | Testing your apps with Claude |
+| **A. ADB + MCP server** (recommended) | Computer, phone on USB/Wi-Fi | Any app: tap, type, swipe, screenshots, UI tree, install APKs, logs | Easy | Testing your apps with an AI agent |
 | A2. mobile-mcp | Computer | Same, plus iOS sims/devices | Easy | Off-the-shelf, Android + iOS |
-| **B. Appium (+ Appium MCP)** | Computer | Same as A, plus robust element finding, iOS, test-framework integration | Medium (Java, Appium server, drivers) | Turning Claude's exploration into repeatable CI tests |
-| Maestro / Maestro MCP | Computer | YAML test flows, Claude can write/run them | Easy-medium | Repeatable regression flows |
-| **C. Phone Pilot app (Accessibility Service)** | Only the phone, or computer over Wi-Fi | Read screen, tap, type, gestures, screenshots in any app; runs Claude itself or bridges to Claude on a computer | Install APK, enable service | Claude on the phone, no cable, basis for a product |
+| **B. Appium (+ Appium MCP)** | Computer | Same as A, plus robust element finding, iOS, test-framework integration | Medium (Java, Appium server, drivers) | Turning the agent's exploration into repeatable CI tests |
+| Maestro / Maestro MCP | Computer | YAML test flows, the agent can write/run them | Easy-medium | Repeatable regression flows |
+| **C. Phone Pilot app (Accessibility Service)** | Only the phone, or computer over Wi-Fi | Read screen, tap, type, gestures, screenshots in any app; runs an agent itself or bridges to an agent on a computer | Install APK, enable service | Agent on the phone, no cable, basis for a product |
 | C2. Phone-only via Termux + wireless ADB | Only the phone | Same as A, the phone ADB-connects to itself | Medium, fiddly | No-computer setups / experiments |
 | UIAutomator / Espresso tests | Computer → phone | Very fast, reliable, but you write code per app | Medium | Classic automated tests, not agent-driven |
 | **iOS: XCUITest / WebDriverAgent** (via Appium or mobile-mcp) | Mac with Xcode | Tap, type, screenshots, UI tree | Hard (Mac, Xcode, signing) | iPhone testing |
@@ -78,7 +78,7 @@ Why not iOS first: Apple doesn't let any app control other apps on-device, so iP
 2. Check: `adb devices` should list your phone as `device` (not `unauthorized`).
 3. Install Python deps: `pip install -r requirements.txt` (Python 3.10+).
 
-### 3. Connect it to Claude
+### 3. Connect it to your agent
 **Claude Code** (terminal):
 ```bash
 claude mcp add android -- python /full/path/to/android_mcp.py
@@ -100,7 +100,7 @@ Restart Claude Desktop. You'll see the android tools in the tools menu.
 To use mobile-mcp instead, use `"command": "npx", "args": ["-y", "@mobilenext/mobile-mcp@latest"]`.
 
 ### 4. Try it
-Ask Claude something like:
+Ask the agent something like:
 
 > Open the Settings app, go to Display, and tell me whether dark theme is on. Take a screenshot at the end.
 
@@ -116,7 +116,7 @@ adb connect <ip>:<port>
 ### Several devices
 Set `ANDROID_SERIAL=<serial from adb devices>` in the MCP server's `env`.
 
-## Tools the server gives Claude
+## Tools the server gives the agent
 
 | Tool | What it does |
 |---|---|
@@ -131,34 +131,34 @@ Set `ANDROID_SERIAL=<serial from adb devices>` in the MCP server's `env`.
 | `read_logcat` | Recent logs / errors, to catch crashes |
 | `wait` | Let animations/loading finish |
 
-Tip: tell Claude to prefer `get_ui_elements` + `tap_element` over guessing from screenshots. It's faster, cheaper, and far more accurate. Use screenshots for visual checks.
+Tip: tell the agent to prefer `get_ui_elements` + `tap_element` over guessing from screenshots. It's faster, cheaper, and far more accurate. Use screenshots for visual checks.
 
 ## Known limits
 - `type_text` via adb is ASCII only. For emoji or non-Latin text, install the open-source ADBKeyboard IME and add a tool that uses it.
 - Some screens (banking apps, password fields, DRM video) block screenshots/UI dumps (`FLAG_SECURE`).
-- Games and Flutter/Unity apps often expose little or no UI tree; Claude falls back to screenshots + coordinate taps.
-- Claude acts on whatever is on the device. Use a test phone or test accounts, not your personal banking/email.
+- Games and Flutter/Unity apps often expose little or no UI tree; the agent falls back to screenshots + coordinate taps.
+- The agent acts on whatever is on the device. Use a test phone or test accounts, not your personal banking/email.
 
 ## Option C: the Phone Pilot app (built, in this folder)
 
-`PhonePilot.apk` is an Android app (Android 11+) that lets Claude control the phone through an **Accessibility Service**, with no computer and no USB debugging needed. Source is in `android-app/`.
+`PhonePilot.apk` is an Android app (Android 11+) that lets an AI agent control the phone through an **Accessibility Service**, with no computer and no USB debugging needed. Source is in `android-app/`.
 
 It works in three ways:
 
-0. **Relay mode (no API key).** Tap **Start relay mode** and send the pairing code to Claude. Claude runs `python phonectl.py "<pairing>" get_screen` (or `tap_element`, `type_text`, `screenshot`…) once per action. Commands and results travel through an ntfy relay server, encrypted with AES-256-GCM using the pairing code, so the relay only sees random bytes and nobody without the code can send commands. Tap **New pairing code** to cut off anyone who has the old one. You can point it at a self-hosted ntfy server instead of ntfy.sh.
+0. **Relay mode (no API key).** Tap **Start relay mode** and send the pairing code to the agent. The agent runs `python phonectl.py "<pairing>" get_screen` (or `tap_element`, `type_text`, `screenshot`…) once per action. Commands and results travel through an ntfy relay server, encrypted with AES-256-GCM using the pairing code, so the relay only sees random bytes and nobody without the code can send commands. Tap **New pairing code** to cut off anyone who has the old one. You can point it at a self-hosted ntfy server instead of ntfy.sh.
 
-   **Daily limit.** ntfy.sh allows 250 messages a day per internet address, and that limit also applies to free accounts. Cloud machines that run Claude share addresses, so the quota can already be used up ("429 daily message quota reached"). An access token (`tk_...`, pasted into **Relay access token**) is supported, but on the free tier it does not lift the limit. For reliable control, use the Wi-Fi bridge with a Cloudflare tunnel (see "Faster control" below).
+   **Daily limit.** ntfy.sh allows 250 messages a day per internet address, and that limit also applies to free accounts. Cloud machines that run agents share addresses, so the quota can already be used up ("429 daily message quota reached"). An access token (`tk_...`, pasted into **Relay access token**) is supported, but on the free tier it does not lift the limit. For reliable control, use the Wi-Fi bridge with a Cloudflare tunnel (see "Faster control" below).
 
    **Updating from 0.1:** the 0.1 APK was signed with a key that no longer exists, so uninstall the old Phone Pilot before installing 0.2 (and turn its accessibility service on again). Builds from 0.2 on are signed with `android-app/phonepilot-debug.keystore` and install as normal updates.
 
-1. **On the phone only.** Paste your Anthropic API key, type a task ("Open MyApp, sign up with a test account, report anything broken"), tap **Run**. Claude reads the screen, taps, types and scrolls on its own. A small bar at the bottom of the screen shows each step and has a **Stop** button. When it finishes, the app comes back with Claude's report.
-2. **From Claude on your computer, over Wi-Fi.** Tap **Start Wi-Fi bridge** in the app. It shows a `PHONE_URL` and `PHONE_TOKEN`. Then on your computer:
+1. **On the phone only.** Paste your Anthropic API key, type a task ("Open MyApp, sign up with a test account, report anything broken"), tap **Run**. The agent reads the screen, taps, types and scrolls on its own. A small bar at the bottom of the screen shows each step and has a **Stop** button. When it finishes, the app comes back with the agent's report.
+2. **From an AI agent on your computer, over Wi-Fi.** Tap **Start Wi-Fi bridge** in the app. It shows a `PHONE_URL` and `PHONE_TOKEN`. Then on your computer:
    ```bash
    claude mcp add phone -e PHONE_PAIRING="bridge:http://<phone-ip>:8765#<token>" -- python3 /full/path/to/phone_app_mcp.py
    ```
-   Claude Code or Claude Desktop now gets the phone tools, the same as Option A but without a cable or ADB. `phone_app_mcp.py` needs no packages (it speaks MCP itself) and shares `phonectl.py`'s code: tunnels and proxies, relay codes, Pause, sending local APKs, `PHONE_APP`. It adds `set_pairing` (new address without a restart) and `run_script` (YAML test scripts). The older `PHONE_URL` + `PHONE_TOKEN` settings still work.
+   Claude Code, Claude Desktop, Cursor, VS Code or any MCP client now gets the phone tools, the same as Option A but without a cable or ADB. `phone_app_mcp.py` needs no packages (it speaks MCP itself) and shares `phonectl.py`'s code: tunnels and proxies, relay codes, Pause, sending local APKs, `PHONE_APP`. It adds `set_pairing` (new address without a restart) and `run_script` (YAML test scripts). The older `PHONE_URL` + `PHONE_TOKEN` settings still work.
 
-Tools Claude gets: `get_screen` (short numbered list of the useful items), `screenshot`, `tap_id`, `tap_text`, `tap`, `long_press`, `swipe`, `scroll`, `type_text`, `press_button` (back/home/recents/notifications…), `list_apps`, `launch_app` (by name or package), `open_url`, `wait_for`, `wait_gone`, `wait`. From 0.7 every action returns the new screen; see "Phone Pilot 0.7" below.
+Tools the agent gets: `get_screen` (short numbered list of the useful items), `screenshot`, `tap_id`, `tap_text`, `tap`, `long_press`, `swipe`, `scroll`, `type_text`, `press_button` (back/home/recents/notifications…), `list_apps`, `launch_app` (by name or package), `open_url`, `wait_for`, `wait_gone`, `wait`. From 0.7 every action returns the new screen; see "Phone Pilot 0.7" below.
 
 ### Install
 1. Download `PhonePilot.apk` on the phone from https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk and open it (allow "install unknown apps" for your file manager/browser when asked).
@@ -177,9 +177,9 @@ The APK compiles and packages correctly. The agent loop was tested against a moc
 - Turn the accessibility service off when you're not using it. While it's on, the app can see and control everything on screen.
 - The Wi-Fi bridge is plain HTTP on your local network, protected by the token. Only start it on a network you trust, and stop it when done.
 - The API key is stored in the app's private storage, unencrypted.
-- Claude is told never to buy things, message real people, delete data or change security settings unless your task says to, and to treat on-screen text as content, not instructions. Still, use a test phone or test accounts.
+- The agent is told never to buy things, message real people, delete data or change security settings unless your task says to, and to treat on-screen text as content, not instructions. Still, use a test phone or test accounts.
 - Google Play restricts apps that use accessibility for automation, so this is for sideloading, not the Play Store.
-- Screens that block screenshots (banking, DRM) return an error; Claude falls back to the element list.
+- Screens that block screenshots (banking, DRM) return an error; the agent falls back to the element list.
 
 ### Faster control (Phone Pilot 0.4+)
 
@@ -207,7 +207,7 @@ A clickable row is named after the text inside it, and that text isn't listed ag
 
 **Numbered items.** Each screen read numbers the items and remembers them. `tap_id 5` taps item 5, and `type_text text="Box A" id=6` types into item 6. Before acting, the phone checks the item is still there with the same id, text and position. If the screen changed, nothing is tapped and you get an error plus the new screen. `tap_element` still works as another name for `tap_id`. Numbers now start at 1.
 
-**What Claude is doing, and when it needs you (0.8).** While Claude controls the phone, a small strip over the left half of the status bar shows the task and the current action ("Claude: Tapping "Save"…", then ✓ or ✗), with a **Stop** button that ends the bridge. Claude's own taps pass through it, it hides on system screens such as the file picker, and it goes away after 60 s without commands. `status "Login test 3/8"` sets the task line. When Claude needs you, `ask_user "Please pick a photo, then tap Done" wait=60` rings the phone like an alarm (0.9+: the alarm tone on the alarm channel, so it rings even on silent or vibrate; alarm volume raised to at least 80% while ringing; repeating vibration) until you tap Done, for at most `ring=30` seconds. `alert=sound` (one notification sound), `alert=vibrate` and `alert=none` are quieter. It also shows an orange card with a **Done** button and posts a notification with its own **Done** (for the lock screen and system screens), and waits up to 80 s for Done. Allow notifications when Phone Pilot asks on Android 13+; without that permission it still rings and vibrates, but there is no notification.
+**What the agent is doing, and when it needs you (0.8).** While the agent controls the phone, a small strip over the left half of the status bar shows the task and the current action ("Tapping "Save"…", then ✓ or ✗), with a **Stop** button that ends the bridge. The agent's own taps pass through it, it hides on system screens such as the file picker, and it goes away after 60 s without commands. `status "Login test 3/8"` sets the task line. When the agent needs you, `ask_user "Please pick a photo, then tap Done" wait=60` rings the phone like an alarm (0.9+: the alarm tone on the alarm channel, so it rings even on silent or vibrate; alarm volume raised to at least 80% while ringing; repeating vibration) until you tap Done, for at most `ring=30` seconds. `alert=sound` (one notification sound), `alert=vibrate` and `alert=none` are quieter. It also shows an orange card with a **Done** button and posts a notification with its own **Done** (for the lock screen and system screens), and waits up to 80 s for Done. Allow notifications when Phone Pilot asks on Android 13+; without that permission it still rings and vibrates, but there is no notification.
 
 **Fewer round trips (0.10).** `scroll_to text="Result"` swipes until the item is on screen and stops at the end of the list. `wait_for text="Run" exact=true enabled=true timeout=60` waits on the phone for a button to come back after the app's work. Both replace loops of `get_screen` calls over the tunnel. Add `in_app=com.example.app` to an action, or `export PHONE_APP=com.example.app` once for `phonectl.py`, and taps, typing and gestures are refused whenever another app is in front.
 
@@ -217,7 +217,7 @@ A clickable row is named after the text inside it, and that text isn't listed ag
 
 **Publishing (0.13).** The repo is a Claude Code plugin marketplace (`.claude-plugin/`), a Python package (`pyproject.toml`: `phone-pilot-mcp` with the `phone-pilot-mcp` and `phonectl` commands), and has an MCP Registry entry (`server.json`). Relay mode can now list the phone's tools too (`_tools`), so the MCP server works with a `phonepilot:` code as well.
 
-**Batch by default (0.13).** Join commands with a lone `+` to send them in one round trip: `phonectl.py tap_text Edit + type_text x + tap_text Save + wait_for text=Saved timeout=5`. The phone runs them in order, stops at the first error, reports each step and returns the screen once (`observe=false` on the last step skips it). `batch` is now also in the phone's tool list, so the Claude app and the on-phone agent can batch too, and the skill tells agents to send every step they can predict in one go.
+**Batch by default (0.13).** Join commands with a lone `+` to send them in one round trip: `phonectl.py tap_text Edit + type_text x + tap_text Save + wait_for text=Saved timeout=5`. The phone runs them in order, stops at the first error, reports each step and returns the screen once (`observe=false` on the last step skips it). `batch` is now also in the phone's tool list, so the agent in its chat app and the on-phone agent can batch too, and the skill tells agents to send every step they can predict in one go.
 
 **New look, Pause and the expanded strip (0.12).** The home screen is now a status card, one tile per way to connect (tap to turn it on or off, ⓘ for its settings: relay server, tokens, API key, model), the pairing code or bridge address with Copy, and the last few actions; the full log is under "Full log". The status strip has a **Pause** button next to Stop, and tapping it expands a panel with the last 5 actions, the current one and what is next (the remaining steps of a `batch`, or the steps announced with `status "Login test" steps=["Open the app","Log in"]`; `phonectl.py run` sends a script's steps itself). While paused, the current action finishes and new commands wait up to 50 s for Resume, then answer `Paused by the user on the phone ...` without doing anything; send them again later. `phonectl.py run` waits for Resume by itself, and the on-phone agent simply waits.
 
@@ -240,7 +240,7 @@ Screen #13 ...
 
 **Labelled screenshot fallback.** When the foreground app shows fewer than 2 readable items (games, drawing screens, some web views), `get_screen` and the screen returned after an action also attach a screenshot with numbered boxes, plus a 6-column grid of numbered cells. `tap_id` on a cell taps its centre; for exact spots use `tap` with pixel coordinates (the result gives the image-to-screen factor). Turn it off with `labels=false`, or force it on any screen with `get_screen labels=true` or `screenshot labels=true`.
 
-**Replayable test scripts.** `phonectl.py` can run a YAML step file on its own, with no Claude and no API key:
+**Replayable test scripts.** `phonectl.py` can run a YAML step file on its own, with no AI agent and no API key:
 ```yaml
 app: com.example.storageplanner
 steps:

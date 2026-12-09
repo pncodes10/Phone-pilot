@@ -34,6 +34,6 @@ npx wrangler deploy       # prints https://phonepilot-relay.<your-subdomain>.wor
    **Relay server**, tap **Start relay mode**, then **Copy pairing code**. It looks like
    `phonepilot:cf:https://….workers.dev#<64 hex characters>`. The code stays the same until you tap
    "New pairing code".
-2. Give that code to Claude (or `export PHONE_PAIRING=...`) and run `python3 phonectl.py get_screen` as usual.
+2. Give that code to the agent (or `export PHONE_PAIRING=...`) and run `python3 phonectl.py get_screen` as usual.
 
 Errors: `429` = too many requests this minute (wait about 30 s); `503 phone not connected` = relay mode is off or the phone is offline; `504` = the phone did not answer in time.

@@ -24,7 +24,7 @@ body:
   - type: dropdown
     id: connection
     attributes:
-      label: How Claude connects
+      label: How the agent connects
       options:
         - Relay mode (shared relay)
         - Relay mode (own relay or ntfy)
@@ -39,7 +39,7 @@ body:
       label: Client
       options:
         - Claude Code plugin
-        - Claude Code / Desktop with the MCP server
+        - MCP server with Claude Code, Claude Desktop, Cursor, VS Code or another client
         - phonectl (command line)
         - Other MCP client
         - Not applicable
@@ -56,7 +56,7 @@ body:
       label: Steps to reproduce
       placeholder: |
         1. Open ...
-        2. Ask Claude to ...
+        2. Ask the agent to ...
   - type: textarea
     id: log
     attributes:

@@ -2,7 +2,7 @@
 
 _Last updated: 7 December 2026_
 
-Phone Pilot is an open-source Android app, MCP server, command-line tool (`phonectl`) and Claude plugin/skill that
+Phone Pilot is an open-source Android app, MCP server, command-line tool (`phonectl`) and Claude Code plugin/skill that
 lets an AI agent you choose read and operate your own Android phone, mostly to test apps you are building. This page
 explains what it reads, where that goes, and what is kept. Phone Pilot is a personal project by the maintainer of
 [github.com/pncodes10/Phone-pilot](https://github.com/pncodes10/Phone-pilot); it is not made or endorsed by

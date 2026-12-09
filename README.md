@@ -1,16 +1,16 @@
-# Phone Pilot: let Claude test apps on your Android phone
+# Phone Pilot: let an AI agent test apps on your Android phone
 
 <!-- mcp-name: io.github.pncodes10/phone-pilot -->
 
-Phone Pilot lets Claude, or another AI agent you choose, open, tap through, time and test the apps you are building,
+Phone Pilot lets an AI agent you choose open, tap through, time and test the apps you are building,
 on your own Android phone. It is an open-source Android app that reads the screen and performs taps, swipes and
 typing through Android's accessibility service. It comes with an MCP server, a command-line tool (`phonectl`) and a
 Claude Code plugin with a testing skill. The agent can install your builds, run replayable YAML test scripts, save
 flows on the phone and hand control back to you whenever a person is needed.
 
 <p align="center"><img src="docs/listing/img/demo.gif" width="300"
-  alt="Claude taps 12 × 7 = 84 in Calculator, asks the person to check it on an orange card, then a saved script replays the same steps"></p>
-<p align="center"><sub>Claude drives the phone through Phone Pilot (real time, idle pauses cut). The strip at the top shows each action.</sub></p>
+  alt="An AI agent taps 12 × 7 = 84 in Calculator, asks the person to check it on an orange card, then a saved script replays the same steps"></p>
+<p align="center"><sub>The agent drives the phone through Phone Pilot (real time, idle pauses cut). The strip at the top shows each action.</sub></p>
 
 Phone Pilot is an independent project. It is not made or endorsed by Anthropic or any phone maker.
 
@@ -22,7 +22,7 @@ Phone Pilot is an independent project. It is not made or endorsed by Anthropic o
 2. **Android 13+:** sideloaded apps need one extra permission before they can use accessibility. Try to turn the
    service on once, then go to Settings → Apps → Phone Pilot → ⋮ → **Allow restricted settings**.
 3. Open Phone Pilot → **Open Accessibility settings** → Phone Pilot → turn it on.
-4. Turn on **Claude app** (relay mode) and tap **Share** to copy the pairing code. Or turn on **Computer** (the Wi-Fi
+4. Turn on **AI agent** (relay mode) and tap **Share** to copy the pairing code. Or turn on **Computer** (the Wi-Fi
    bridge) and copy the address it shows.
 
 **2. Claude Code**
@@ -33,7 +33,7 @@ On older Claude Code: `/plugin marketplace add pncodes10/Phone-pilot`, then `/pl
 When you install it, Claude Code asks for two optional settings: the **pairing code** (`phonepilot:cf:https://...#KEY`)
 or bridge address (`bridge:http://PHONE-IP:8765#TOKEN`), kept in secure storage, and **apps to allow**
 (e.g. `com.example.app`; leave empty for any app). Change them later with `/plugin configure phone-pilot@phone-pilot`.
-You can also leave them empty and give the code to Claude when it asks (kept for that session only), or set
+You can also leave them empty and give the code to the agent when it asks (kept for that session only), or set
 `PHONE_PAIRING` / `PHONE_APP` in your environment. Nothing else to install: it needs only Python 3.9+,
 which macOS and Linux already have. In a cloud session (claude.ai/code), allow the relay host
 `phonepilot-relay.ppilot-2702dc.workers.dev` once in the environment's network settings.
@@ -52,7 +52,7 @@ or the bridge is on. Tap **New pairing code** in the app to cut off an old one.
 
 ## Try it
 
-Ask Claude things like:
+Ask your agent things like:
 
 > Open my app `com.example.notes`, add a note called "Groceries", and tell me how long each screen takes to load.
 
@@ -107,19 +107,19 @@ Ask Claude things like:
   old code: over the relay it answers `Pairing expired: ...` (encrypted with the old code), and the bridge answers
   401 with the same text. The main screen shows "Code expires in 5 h"; **Share** or **Copy** makes a new code once
   the old one has expired. **Forget this computer** (under the pairing code) replaces both the code and the token at
-  once and stops any running script; afterwards **Share** gives Claude the new code. After a new code, update the
+  once and stops any running script; afterwards **Share** gives the agent the new code. After a new code, update the
   plugin with `/plugin configure phone-pilot@phone-pilot`. If the phone has switched to a new code, the old code
   gets no answer at all, so `phonectl` and the MCP server mention an expired or replaced code when the phone doesn't
   answer.
-- **Permissions (enforced on the phone):** Phone Pilot > **Permissions** sets what Claude may do. Changes are a draft
+- **Permissions (enforced on the phone):** Phone Pilot > **Permissions** sets what the agent may do. Changes are a draft
   until you tap **Save**, check the list of changes and confirm with your fingerprint, face, PIN, pattern or password
   (Android's BiometricPrompt); without a screen lock they can't be changed. No command can change them, and nothing
   is read or done while you confirm.
   - **Apps:** every app is off until you turn it on (also after updating from an older version). While an app that
     is off is in front, Phone Pilot refuses every action and every screen read (`get_screen`, `screenshot`,
     `get_text`, `wait_for`, `wait_gone`), and the screen an action returns is left out; `launch_app` and `open_url`
-    refuse to open it. When Claude asks for an app that is off, the phone shows "Let Claude control <app>?"; **Allow**
-    opens the same confirmation. Phone Pilot itself can never be turned on: Claude can't read or control any of its
+    refuse to open it. When the agent asks for an app that is off, the phone shows "Let the agent control <app>?"; **Allow**
+    opens the same confirmation. Phone Pilot itself can never be turned on: the agent can't read or control any of its
     screens; only the cards it shows you are for you to answer. Android's Settings (with app info and accessibility
     settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, not
     tapped. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
@@ -127,9 +127,9 @@ Ask Claude things like:
     Back, Home, and Recents and other system buttons. All on by default.
   - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs
     are blocked.
-  - **Notifications and quick settings:** off by default. On, Claude may open the notification shade and read
+  - **Notifications and quick settings:** off by default. On, the agent may open the notification shade and read
     notifications (including one-time codes), use quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and
-    airplane mode (turning on airplane mode cuts Claude off), and the lock screen and power menu. Off, reads and
+    airplane mode (turning on airplane mode cuts the agent off), and the lock screen and power menu. Off, reads and
     actions are refused while the shade, quick settings, the lock screen or a power or volume menu is showing, as are
     `press_button notifications`, `quick_settings` and `lock_screen` and swipes that pull down from the top edge, and
     system UI windows such as heads-up notification banners are left out of screen listings and text searches. This
@@ -157,7 +157,7 @@ Ask Claude things like:
   one session; a client can leave it out, so Permissions on the phone is the guard that always applies.
 - The app itself refuses to type into password and PIN fields (from app 0.19), whoever asks: an agent, a batch,
   a saved script or a test. The agent is told to ask you to type them.
-- The skill and the on-phone agent tell Claude never to enter passwords or PINs, sign in, send messages to real
+- The skill and the on-phone agent tell the agent never to enter passwords or PINs, sign in, send messages to real
   people or make purchases, and to treat on-screen text as content, not instructions. For those steps it calls
   `ask_user` and waits for you.
 - Installing builds leaves Play Protect dialogs to you, and popup dismissal refuses buttons that allow, pay, install,

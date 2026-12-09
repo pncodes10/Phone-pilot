@@ -22,9 +22,9 @@ What to expect:
 
 - **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge, relay mode, pairing, app guard,
   the in-app updater, saved scripts.
-- **Relay** (`relay-worker/`): the Cloudflare Worker that forwards encrypted messages between Claude and the phone.
+- **Relay** (`relay-worker/`): the Cloudflare Worker that forwards encrypted messages between the agent and the phone.
 - **MCP server and CLI** (`phone_app_mcp.py`, `phonectl.py`): pairing, encryption, tool handling, test scripts.
-- **Plugin and skill** (`.claude-plugin/`, `skills/`): anything that could make Claude act outside what the user
+- **Plugin and skill** (`.claude-plugin/`, `skills/`): anything that could make the agent act outside what the user
   asked, such as instructions that bypass the safety limits.
 
 Examples of what we want to hear about: commands reaching the phone without the pairing code, reading relay

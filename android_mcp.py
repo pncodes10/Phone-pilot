@@ -1,15 +1,15 @@
 """
-android_mcp.py - a minimal MCP server that lets Claude drive an Android phone over ADB.
+android_mcp.py - a minimal MCP server that lets an AI agent drive an Android phone over ADB.
 
-Claude gets these tools:
+The agent gets these tools:
   list_devices, screenshot, get_ui_elements, tap, tap_element, long_press, swipe,
   type_text, press_key, launch_app, stop_app, list_apps, install_apk, open_url,
   current_app, read_logcat, wait
 
 How it works: every tool shells out to `adb` (Android platform-tools). The UI is read
 with `uiautomator dump`, which returns every on-screen element with its text, id and
-bounds, so Claude can tap things by name instead of guessing pixels. Screenshots come
-back as images so Claude can also "see" the screen.
+bounds, so the agent can tap things by name instead of guessing pixels. Screenshots come
+back as images so the agent can also "see" the screen.
 
 Requirements: Python 3.10+, `pip install "mcp>=1.2,<2" pillow`, adb on PATH,
 a phone with USB debugging (or wireless debugging) enabled.

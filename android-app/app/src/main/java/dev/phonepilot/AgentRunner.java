@@ -89,7 +89,7 @@ public final class AgentRunner {
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "user").put("content", task));
         Log.add("Task: " + task);
-        svc.showOverlay("Claude: starting…");
+        svc.showOverlay("Agent: starting…");
         boolean useBetas = true;
         int retries = 0;
 
@@ -159,9 +159,9 @@ public final class AgentRunner {
                     results.put(tr);
                 }
             }
-            if (said.length() > 0) Log.add("Claude: " + said);
+            if (said.length() > 0) Log.add("Agent: " + said);
 
-            if ("refusal".equals(stop)) return "Claude declined this task. " + said;
+            if ("refusal".equals(stop)) return "The agent declined this task. " + said;
             if (results.length() == 0) {
                 if ("max_tokens".equals(stop)) return "Stopped: reply too long. " + said;
                 return said.length() > 0 ? said.toString() : "Done.";

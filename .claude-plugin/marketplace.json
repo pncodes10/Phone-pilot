@@ -1,7 +1,7 @@
 {
   "name": "phone-pilot",
   "owner": { "name": "pncodes10", "url": "https://github.com/pncodes10" },
-  "metadata": { "description": "Phone Pilot: let Claude drive and test apps on your Android phone." },
+  "metadata": { "description": "Phone Pilot: let an AI agent drive and test apps on your Android phone." },
   "plugins": [
     {
       "name": "phone-pilot",

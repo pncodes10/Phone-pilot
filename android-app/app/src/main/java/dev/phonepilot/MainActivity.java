@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
 
         // ---- tiles
         LinearLayout tiles = new LinearLayout(this);
-        relayTile = new Tile("💬", "Claude app");
+        relayTile = new Tile("💬", "AI agent");
         bridgeTile = new Tile("💻", "Computer");
         agentTile = new Tile("🔑", "API key");
         relayTile.onToggle(new Runnable() { @Override public void run() { toggleRelay(); } });
@@ -190,8 +190,8 @@ public class MainActivity extends Activity {
         codeCard.addView(pill("Copy", new Runnable() { @Override public void run() {
             boolean fresh = Pairing.renewRelayIfExpired(MainActivity.this);
             copy("Phone Pilot pairing", pairingText());
-            toast(fresh ? "The old code had expired: copied a new one. Paste it into your Claude chat."
-                    : "Copied. Paste it into your Claude chat.");
+            toast(fresh ? "The old code had expired: copied a new one. Paste it into your agent chat."
+                    : "Copied. Paste it into your agent chat.");
             refresh();
         } }));
         TextView sharePill = pill("Share", new Runnable() { @Override public void run() { sharePairing(); } });
@@ -204,7 +204,7 @@ public class MainActivity extends Activity {
         forget.setContentDescription("Forget this computer: the current pairing code and bridge token stop working");
         forget.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             Pairing.forget(MainActivity.this);
-            toast("Forgotten. The old pairing code and bridge token no longer work. Tap Share to give Claude a new code.");
+            toast("Forgotten. The old pairing code and bridge token no longer work. Tap Share to give the agent a new code.");
             refresh();
         } });
         root.addView(forget, margins(-2, 2));
@@ -336,12 +336,12 @@ public class MainActivity extends Activity {
         if (s == null) {
             dot = WARN; status = "Setup needed";
             title = "Turn on Phone Pilot";
-            sub = "Allow it in Accessibility settings so Claude can see and tap the screen.";
+            sub = "Allow it in Accessibility settings so the agent can see and tap the screen.";
             action = "Open settings";
         } else if (paused) {
             dot = WARN; status = "Paused from the status strip";
             title = "Paused";
-            sub = "Claude's commands wait until you resume.";
+            sub = "The agent's commands wait until you resume.";
             action = "▶  Resume";
         } else if (agent) {
             dot = Color.WHITE; status = "Running a task with your API key";
@@ -350,19 +350,19 @@ public class MainActivity extends Activity {
             action = "■  Stop";
         } else if (relay || bridge) {
             dot = Color.WHITE;
-            status = "Live · " + (relay && bridge ? "Claude app and computer" : relay ? "Claude app" : "computer") + " link on";
+            status = "Live · " + (relay && bridge ? "AI agent and computer" : relay ? "AI agent" : "computer") + " link on";
             if (!current.isEmpty()) {
                 title = "Working";
                 sub = "▶ " + current;
             } else {
                 title = "Ready for commands";
-                sub = recent.isEmpty() ? "Waiting for Claude's first command."
+                sub = recent.isEmpty() ? "Waiting for the agent's first command."
                         : "Last: " + recent.get(0).title + " · " + ago(recent.get(0).at);
             }
         } else {
             dot = Color.argb(150, 255, 255, 255); status = "Off";
             title = "Not connected";
-            sub = "Turn on a way for Claude to connect below. Tap ⓘ on a tile for its settings.";
+            sub = "Turn on a way for the agent to connect below. Tap ⓘ on a tile for its settings.";
         }
         heroDot.setBackground(round(dot, dp(5)));
         heroStatus.setText(status);
@@ -388,7 +388,7 @@ public class MainActivity extends Activity {
 
         feed.removeAllViews();
         if (recent.isEmpty()) {
-            TextView none = text("Nothing yet. What Claude does on this phone shows up here.", 13, MUTED, false);
+            TextView none = text("Nothing yet. What the agent does on this phone shows up here.", 13, MUTED, false);
             none.setSingleLine(false);
             none.setPadding(0, dp(8), 0, 0);
             feed.addView(none);
@@ -428,8 +428,8 @@ public class MainActivity extends Activity {
     private void relaySheet() {
         final PilotService s = PilotService.get();
         final boolean on = s != null && s.relay.isRunning();
-        LinearLayout box = sheet("💬  Claude app",
-                "Claude in the Claude app sends commands through the Phone Pilot relay. Everything is encrypted "
+        LinearLayout box = sheet("💬  AI agent",
+                "Your AI agent sends commands through the Phone Pilot relay. Everything is encrypted "
                 + "with the pairing code, so nobody else can read or send them. No account or API key needed.");
         final EditText server = field(box, "Relay server", prefs.getString("relayServer", RelayClient.DEFAULT_SERVER),
                 "Leave as it is, or your own relay (relay-worker/ in the project)",
@@ -446,7 +446,7 @@ public class MainActivity extends Activity {
             keep.run();
             Pairing.renewRelayIfExpired(MainActivity.this);
             copy("Phone Pilot pairing", pairingText());
-            toast("Copied. Paste it into your Claude chat.");
+            toast("Copied. Paste it into your agent chat.");
         } }), new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, -2, 1f);
         nl.leftMargin = dp(10);
@@ -498,13 +498,13 @@ public class MainActivity extends Activity {
         final PilotService s = PilotService.get();
         final boolean running = s != null && s.agent.isRunning();
         LinearLayout box = sheet("🔑  API key",
-                "Claude runs a task right here on the phone, using your own Anthropic API key "
+                "The on-phone agent runs a task right here on the phone, using your own Anthropic API key "
                 + "(console.anthropic.com).");
         final EditText key = field(box, "Anthropic API key", prefs.getString("apiKey", ""), "sk-ant-…",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         final EditText task = field(box, "Task", prefs.getString("task",
                 "Open the Settings app, find the Display settings and tell me whether dark theme is on."),
-                "What should Claude do?", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                "What should the agent do?", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         task.setSingleLine(false);
         task.setMinLines(3);
         LinearLayout row = new LinearLayout(this);
@@ -544,14 +544,14 @@ public class MainActivity extends Activity {
         String version = "";
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         LinearLayout box = sheet("Phone Pilot " + version,
-                "Lets Claude see and control this phone. Turn on a tile to choose how Claude connects; "
-                + "tap ⓘ on a tile for its settings. While Claude works, the strip at the top shows what it "
+                "Lets an AI agent see and control this phone. Turn on a tile to choose how the agent connects; "
+                + "tap ⓘ on a tile for its settings. While the agent works, the strip at the top shows what it "
                 + "is doing: tap it for the last steps, what's next, Pause and Stop.");
         statusRow(box, "Accessibility", s != null ? "On ✓" : "Off", s != null, s != null ? null : new Runnable() {
             @Override public void run() { openAccessibility(); }
         });
         boolean notif = notificationsAllowed();
-        statusRow(box, "Notifications (for \"Claude needs you\")", notif ? "Allowed ✓" : "Off", notif, notif ? null : new Runnable() {
+        statusRow(box, "Notifications (for \"Agent needs you\")", notif ? "Allowed ✓" : "Off", notif, notif ? null : new Runnable() {
             @Override public void run() {
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
@@ -743,7 +743,7 @@ public class MainActivity extends Activity {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_TEXT, "Phone Pilot pairing code (relay mode is on):\n" + pairingText());
-        startActivity(Intent.createChooser(send, "Send the pairing code to Claude"));
+        startActivity(Intent.createChooser(send, "Send the pairing code to your agent"));
     }
 
     private void askBatteryExemption() {
@@ -765,7 +765,7 @@ public class MainActivity extends Activity {
             try {
                 s.relay.start(prefs.getString("relayServer", RelayClient.DEFAULT_SERVER).trim(), prefs.getString("pairing", ""),
                         prefs.getString("relayToken", "").trim());
-                toast("Relay on. Copy the pairing code into your Claude chat.");
+                toast("Relay on. Copy the pairing code into your agent chat.");
             } catch (Exception e) { toast("Could not start: " + e.getMessage()); }
             askBatteryExemption();
         }

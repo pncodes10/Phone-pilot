@@ -22,7 +22,7 @@
     "pairing": {
       "type": "string",
       "title": "Phone Pilot pairing code",
-      "description": "Optional. In the Phone Pilot app turn on Claude app (relay mode) and tap Share, or turn on Computer and copy the bridge address. Leave empty to give it to Claude in the chat instead (kept for that session only).",
+      "description": "Optional. In the Phone Pilot app turn on AI agent (relay mode) and tap Share, or turn on Computer and copy the bridge address. Leave empty to give it to the agent in the chat instead (kept for that session only).",
       "sensitive": true,
       "required": false,
       "default": ""

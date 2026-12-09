@@ -1,6 +1,6 @@
 # phone-pilot-mcp
 
-Let Claude (Claude Code, Claude Desktop) or any other MCP client drive an Android phone to open, tap
+Let an AI agent (Claude Code, Claude Desktop, Cursor, VS Code or any other MCP client) drive an Android phone to open, tap
 through and test the apps you build. No USB cable, ADB or root: the phone runs the
 [Phone Pilot](https://github.com/pncodes10/Phone-pilot) app, and this package connects to it.
 
@@ -10,7 +10,7 @@ through and test the apps you build. No USB cable, ADB or root: the phone runs t
 
 1. Install the [newest `PhonePilot.apk`](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk)
    on the phone, open it, and turn on its accessibility service.
-2. Either turn on **Claude app** (relay mode, works from anywhere) and tap **Share** to get the pairing code
+2. Either turn on **AI agent** (relay mode, works from anywhere) and tap **Share** to get the pairing code
    (`phonepilot:cf:https://...#KEY`; needs `pip install "phone-pilot-mcp[relay]"`), or turn on **Computer** (the Wi-Fi
    bridge) and copy the address it shows (`bridge:http://192.168.1.23:8765#TOKEN`).
 3. Add the server to your MCP client:

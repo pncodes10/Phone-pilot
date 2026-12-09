@@ -745,7 +745,7 @@ final class Perms {
         String plain = AllowedLabel.plain(svc, pkg);
         return new Refusal(NOT_ALLOWED_APP + what + " is not enabled for Phone Pilot. Nothing was done. Ask the user to "
                 + "turn on " + plain + " (" + pkg + ") in Phone Pilot > Permissions > Apps (or tap Allow on the \"Let "
-                + "Claude control " + plain + "?\" card now on the phone), then try again." + TAIL,
+                + "the agent control " + plain + "?\" card now on the phone), then try again." + TAIL,
                 plain + " is not enabled", pkg);
     }
 

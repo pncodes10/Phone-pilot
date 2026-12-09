@@ -1,7 +1,7 @@
 """
 phonectl.py - send one command to a phone running Phone Pilot, or run a test script on it.
 
-This is how Claude (e.g. in a Claude chat with a code sandbox) controls the phone without an
+This is how an AI agent (e.g. in a chat with a code sandbox) controls the phone without an
 API key: it runs this script once per action.
 
     python phonectl.py PAIRING get_screen
@@ -10,7 +10,7 @@ API key: it runs this script once per action.
     python phonectl.py PAIRING type_text '{"text": "Box A", "id": 3}'
     python phonectl.py PAIRING screenshot --out shot.jpg
     python phonectl.py PAIRING install_apk app/build/app-debug.apk   # or a .zip, or an https:// link
-    python phonectl.py run test.yaml            # replay a test script, no Claude needed
+    python phonectl.py run test.yaml            # replay a test script, no AI agent needed
 
 PAIRING is the text the app shows, e.g. "phonepilot:https://ntfy.sh#3fa9..." or
 "bridge:https://ADDRESS#TOKEN" or, for the Cloudflare relay (relay-worker/), "phonepilot:cf:https://NAME.workers.dev#HEXKEY". You can also put it in the PHONE_PAIRING environment variable and
@@ -311,7 +311,7 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
                 403: " (Blocked before reaching the relay: check that this environment allows the relay's address.)"}.get(e.code, "")
         raise SystemExit(f"Relay answered {e.code}: {msg}{hint}")
     except urllib.error.URLError as e:
-        raise SystemExit(f"Could not reach the relay at {server}: {e.reason}. If this is a Claude cloud session, add the "
+        raise SystemExit(f"Could not reach the relay at {server}: {e.reason}. If this is a cloud agent session (e.g. Claude Code on the web), add the "
                          f"relay's address ({urllib.parse.urlparse(server).hostname}) to the environment's allowed domains.")
     res = json.loads(decrypt(key, blob))
     if res.get("id") != req_id:

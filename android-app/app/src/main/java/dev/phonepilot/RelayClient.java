@@ -107,7 +107,7 @@ public final class RelayClient {
         } catch (Exception e) { Log.add("Could not keep the phone awake for the relay: " + e.getMessage()); }
         thread = new Thread(new Runnable() { @Override public void run() { if (cf) loopCf(); else loop(); } }, "relay");
         thread.start();
-        Log.add("Relay mode on. Waiting for Claude's commands via " + server);
+        Log.add("Relay mode on. Waiting for the agent's commands via " + server);
     }
 
     public synchronized void stop() {
@@ -197,7 +197,7 @@ public final class RelayClient {
             if (svc.agent.isRunning()) {
                 return answer(reqId, null, "The on-phone agent is running; stop it first.", true);
             }
-            Log.add("Claude (relay): " + name + " " + input);
+            Log.add("Agent (relay): " + name + " " + input);
             svc.keepAwake();   // like the bridge: the screen must not time out and lock in the middle of a task
             DeviceTools.Result res = svc.tools.run(name, input);
             return answer(reqId, res, null, res.isError);

@@ -26,7 +26,7 @@ $C run_script open-editor                     # every later round: one call, the
 
 ## YAML test scripts (on your side)
 
-`phonectl run test.yaml` runs a YAML step file with no Claude involvement and prints PASS/FAIL with the time for each step. It stops at the first failure (`--keep-going` to continue), saves the failing step's screenshot and screen text next to the script (`--out-dir` to change), and exits 1 on failure.
+`phonectl run test.yaml` runs a YAML step file with no AI agent involvement and prints PASS/FAIL with the time for each step. It stops at the first failure (`--keep-going` to continue), saves the failing step's screenshot and screen text next to the script (`--out-dir` to change), and exits 1 on failure.
 
 ```yaml
 app: com.example.notes

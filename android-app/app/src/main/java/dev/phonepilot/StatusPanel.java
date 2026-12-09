@@ -63,7 +63,7 @@ final class StatusPanel {
     private LinearLayout panelBody;
     private WindowManager.LayoutParams barLp, cardLp, panelLp, allowLp;
     private TextView allowText;
-    private volatile String allowPkg, allowLabel;   // the "Let Claude control ...?" card, or null
+    private volatile String allowPkg, allowLabel;   // the "Let the agent control ...?" card, or null
     private boolean expanded;        // main thread only
 
     // Aurora palette (matches the app).
@@ -357,7 +357,7 @@ final class StatusPanel {
                 ensureBar();
                 taskView.setText(paused ? (task.isEmpty() ? "Paused" : task + " · paused") : task);
                 taskView.setVisibility(task.isEmpty() && !paused ? View.GONE : View.VISIBLE);
-                actionView.setText(action.isEmpty() ? "Claude is controlling this phone" : action);
+                actionView.setText(action.isEmpty() ? "An AI agent is controlling this phone" : action);
                 pauseBtn.setText(paused ? "▶" : "❚❚");
                 pauseBtn.setBackground(round(paused ? ACCENT : CHIP, dp(13)));
                 pauseBtn.setTextColor(paused ? Color.rgb(30, 20, 60) : Color.WHITE);
@@ -376,7 +376,7 @@ final class StatusPanel {
             boolean wantAllow = !sensitive && allowPkg != null;
             if (wantAllow) {
                 ensureAllowCard();
-                allowText.setText("Let Claude control " + allowLabel + "?");
+                allowText.setText("Let the agent control " + allowLabel + "?");
             } else {
                 removeView(allowCard);
                 allowCard = null;
@@ -564,7 +564,7 @@ final class StatusPanel {
         tt.setOrientation(LinearLayout.VERTICAL);
         if (!task.isEmpty()) tt.addView(text(task, 12, TASK, false));
         String now = paused ? "Paused" : !current.isEmpty() ? current
-                : action.isEmpty() ? "Waiting for Claude" : action.replaceFirst("^[▶✓✗] ", "");
+                : action.isEmpty() ? "Waiting for the agent" : action.replaceFirst("^[▶✓✗] ", "");
         LinearLayout nowRow = new LinearLayout(svc);
         nowRow.setGravity(Gravity.CENTER_VERTICAL);
         nowRow.addView(text(now, 16, Color.WHITE, true));
@@ -628,7 +628,7 @@ final class StatusPanel {
         box.addView(section(paused ? "Up next (on hold)" : "Up next"));
         if (next.isEmpty()) {
             box.addView(item("…", paused ? "Nothing queued. New commands wait until you resume."
-                    : "Waiting for Claude", MUTED, MUTED, false));
+                    : "Waiting for the agent", MUTED, MUTED, false));
         } else {
             for (int i = 0; i < Math.min(5, next.size()); i++)
                 box.addView(item(paused && i == 0 ? "❚❚" : "○", next.get(i), MUTED, Color.rgb(225, 222, 235), false));
@@ -636,7 +636,7 @@ final class StatusPanel {
         }
         if (paused) {
             TextView note = new TextView(svc);
-            note.setText("Claude is told the phone is paused and waits. Nothing runs until you tap Resume.");
+            note.setText("The agent is told the phone is paused and waits. Nothing runs until you tap Resume.");
             note.setTextColor(MUTED);
             note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             note.setPadding(0, dp(10), 0, 0);
@@ -681,7 +681,7 @@ final class StatusPanel {
         LinearLayout texts = new LinearLayout(svc);
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(svc);
-        title.setText("Claude needs you · tap Done to stop the alert");
+        title.setText("Agent needs you · tap Done to stop the alert");
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTextColor(Color.WHITE);
@@ -742,7 +742,7 @@ final class StatusPanel {
         allowText = text("", 16, Color.WHITE, true);
         allowText.setSingleLine(false);
         allowText.setMaxLines(2);
-        TextView sub = text("Claude asked to use this app, which is off. Allow asks you to confirm with your fingerprint or screen lock. You can change it later in Phone Pilot > Permissions.",
+        TextView sub = text("The agent asked to use this app, which is off. Allow asks you to confirm with your fingerprint or screen lock. You can change it later in Phone Pilot > Permissions.",
                 12, MUTED, false);
         sub.setSingleLine(false);
         sub.setMaxLines(3);
@@ -806,7 +806,7 @@ final class StatusPanel {
                 Intent open = svc.getPackageManager().getLaunchIntentForPackage(svc.getPackageName());
                 Notification.Builder b = new Notification.Builder(svc, channel)
                         .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                        .setContentTitle("Claude needs you")
+                        .setContentTitle("Agent needs you")
                         .setContentText(message)
                         .setStyle(new Notification.BigTextStyle().bigText(message))
                         .setCategory(Notification.CATEGORY_REMINDER)
@@ -912,7 +912,7 @@ final class StatusPanel {
 
     private void ensureChannels(NotificationManager nm) {
         if (nm.getNotificationChannel("ask_alarm") == null) {
-            NotificationChannel alarm = new NotificationChannel("ask_alarm", "Claude needs you (alarm)", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel alarm = new NotificationChannel("ask_alarm", "Agent needs you (alarm)", NotificationManager.IMPORTANCE_HIGH);
             alarm.setSound(null, null);          // Phone Pilot plays the alarm tone itself
             alarm.enableVibration(false);
             alarm.setBypassDnd(true);
@@ -924,15 +924,15 @@ final class StatusPanel {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         long[] pattern = {0, 250, 150, 250, 150, 400};
 
-        NotificationChannel loud = new NotificationChannel("ask_sound", "Claude needs you (sound)", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel loud = new NotificationChannel("ask_sound", "Agent needs you (sound)", NotificationManager.IMPORTANCE_HIGH);
         loud.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), aa);
         loud.enableVibration(true);
         loud.setVibrationPattern(pattern);
-        NotificationChannel vib = new NotificationChannel("ask_vibrate", "Claude needs you (vibrate)", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel vib = new NotificationChannel("ask_vibrate", "Agent needs you (vibrate)", NotificationManager.IMPORTANCE_HIGH);
         vib.setSound(null, null);
         vib.enableVibration(true);
         vib.setVibrationPattern(pattern);
-        NotificationChannel quiet = new NotificationChannel("ask_silent", "Claude needs you (silent)", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel quiet = new NotificationChannel("ask_silent", "Agent needs you (silent)", NotificationManager.IMPORTANCE_DEFAULT);
         quiet.setSound(null, null);
         quiet.enableVibration(false);
         nm.createNotificationChannel(loud);
