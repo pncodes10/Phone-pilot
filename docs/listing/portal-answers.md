@@ -1,13 +1,20 @@
 # Claude Directory submission: answers to paste (step 4.3)
 
 Portal: claude.ai/directory/manage (paid plan account). Submission type: **Plugin bundle** from a public GitHub
-repo. Field names in the portal may differ slightly; match by meaning. Everything here is checked against the code
+repo, **path `directory-plugin`** (the directory edition).
+
+**Why a separate edition (checked in the portal 2026-12-09):** the directory accepts local MCP servers and any file
+that isn't Markdown, text, JSON, YAML or an image only from *Verified organizations* (a company with a proven domain).
+Validating the repo root gave 2 blocking issues for that reason. `directory-plugin/` holds only the skill, a README
+and the icon, and passes every check. The full plugin (MCP server included) stays installable from GitHub with
+`/plugin install phone-pilot --marketplace pncodes10/Phone-pilot`. `scripts/check_directory_plugin.py` (in CI) keeps
+the edition's skill, icon and version identical to the root ones. Field names in the portal may differ slightly; match by meaning. Everything here is checked against the code
 and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic made or endorses it.
 
 ## Basics
 - **Name:** Phone Pilot
-- **Plugin source:** https://github.com/pncodes10/Phone-pilot (repo root; manifest `.claude-plugin/plugin.json`,
-  plugin name `phone-pilot`)
+- **Plugin source:** https://github.com/pncodes10/Phone-pilot, plugin path `directory-plugin`, branch: leave empty
+  (follows `main`). Manifest `directory-plugin/.claude-plugin/plugin.json`, plugin name `phone-pilot`.
 - **Version:** 0.19.0
 - **Category:** Developer tools / Testing (or "Productivity" if no developer category)
 - **Icon:** `.claude-plugin/icon.png` (1024×1024). The portal takes the icon only the first time the plugin is saved.
@@ -28,7 +35,8 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
   run replayable YAML tests, save flows on the phone to rerun after every build, and ring the phone to hand control
   back to you when a person is needed. You start every session on the phone and can pause or stop it at any time;
   the app refuses to type into password fields, and Claude is told never to sign in, send messages or make
-  purchases. The plugin bundles a local MCP server (Python, no required dependencies) and a testing skill.
+  purchases. This listing installs the testing skill; the phone's tools come from the open-source Phone Pilot MCP
+  server, set up from the GitHub quick start (one command in Claude Code).
 
 ## Links
 - **Homepage / docs:** https://github.com/pncodes10/Phone-pilot
@@ -40,14 +48,12 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
   an email, the owner decides which one to give.)
 
 ## What the plugin contains
-- **MCP server** `phone` (stdio, local): `python3 ${CLAUDE_PLUGIN_ROOT}/phone_app_mcp.py`. Standard library only;
-  the optional `cryptography` package is needed for relay mode. 29 tools, each with a title and
-  readOnlyHint/destructiveHint annotations (8 read-only, 13 act on the screen, 8 marked destructive: typing,
-  installing builds, saving/deleting/running scripts, batches and test files).
-- **Skill** `phone-pilot-test`: how to drive the app efficiently (batching, waits, saved scripts, hand-offs,
-  troubleshooting).
-- **User settings** (`userConfig`): `pairing` (sensitive, stored in secure storage) and `app` (optional package guard).
-- No hooks, no commands, no binaries besides the Gradle wrapper jar used to build the Android app from source.
+- **Directory edition (what is submitted):** the skill `phone-pilot-test` (how to drive the app efficiently:
+  batching, waits, saved scripts, hand-offs, troubleshooting), a README and the icon. No MCP server, hooks, commands,
+  settings or scripts.
+- **Full plugin on GitHub (for reference):** adds the local MCP server `phone` (`phone_app_mcp.py`, standard library
+  only; 29 tools with titles and readOnly/destructive annotations) and two optional settings (`pairing`, sensitive,
+  and `app`).
 
 ## Network destinations (all of them)
 1. **Relay mode:** `phonepilot-relay.ppilot-2702dc.workers.dev` (Cloudflare Worker run by the maintainer, source in

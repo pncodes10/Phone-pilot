@@ -376,6 +376,12 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   plugin; no remote connector).
 - Record submission date, status, and any reviewer feedback here; fix and resubmit as needed (max 10 per day).
 - Status: every answer drafted in `docs/listing/portal-answers.md`. Submission is the owner's (pending list).
+- **2026-12-09, portal check:** validating the repo root gave 2 blocking issues: local MCP servers and non-text files
+  (Python, Java, Gradle) are accepted only from Verified organizations (a company with a proven domain via DNS TXT;
+  the owner's account is "Community"). Chosen route: a skill-and-docs-only **directory edition** in
+  `directory-plugin/`, which passed every check (1 skill, no MCP servers, lints, name/publisher checks). The full
+  plugin stays installable from GitHub. CI keeps the two in sync (`scripts/check_directory_plugin.py`). Revisit if
+  the project ever gets a company and a domain (Verified status allows listing the full plugin).
   Best order: Pages on → 3.1/3.2 published (so `uvx` works) → screenshots → submit. Wait for the reply to the
   0.1 scope email first if it arrives in time.
 
@@ -488,3 +494,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: owner chose a new plugin icon (paper plane, option C of five); 4.2 done.
 - 2026-12-08: app 0.20 released: relay mode / bridge come back on after a self-update; new paper-plane launcher icon.
 - 2026-12-09: owner kept the skill name `phone-pilot-test`.
+- 2026-12-09: directory check: repo root blocked (Verified-only rules); directory edition `directory-plugin/` passes.
