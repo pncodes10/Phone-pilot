@@ -1,0 +1,21 @@
+{
+  "name": "phone-pilot",
+  "displayName": "Phone Pilot",
+  "version": "0.19.0",
+  "description": "Tips and a skill for letting Claude drive and test apps on your Android phone with the Phone Pilot app. The phone tools come from the Phone Pilot server, set up from the GitHub page.",
+  "author": {
+    "name": "pncodes10",
+    "url": "https://github.com/pncodes10"
+  },
+  "homepage": "https://github.com/pncodes10/Phone-pilot",
+  "repository": "https://github.com/pncodes10/Phone-pilot",
+  "license": "MIT",
+  "keywords": [
+    "android",
+    "phone",
+    "testing",
+    "mcp",
+    "automation"
+  ],
+  "skills": "./skills/"
+}

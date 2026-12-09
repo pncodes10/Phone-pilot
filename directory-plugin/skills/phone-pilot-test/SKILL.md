@@ -1,0 +1,88 @@
+---
+name: "phone-pilot-test"
+description: "Drive the user's Android phone through the Phone Pilot app (shared Cloudflare relay, Wi-Fi bridge + tunnel, or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts and saved scripts, install builds and read full on-screen text such as an app's log view."
+license: "MIT"
+---
+
+# Driving the phone with Phone Pilot
+
+Phone Pilot is an Accessibility Service app on the user's Android phone. You send it commands with `phonectl` (about 0.6-2 s per round trip) through the shared, end-to-end encrypted Phone Pilot relay, or through its Wi-Fi bridge. Source and newest app: https://github.com/pncodes10/Phone-pilot (app: https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk). Written for **Phone Pilot 0.14+**; if a tool answers "Unknown tool", ask the user to update the app.
+
+## Rules for every task
+
+1. **Batch.** Send every step you can already predict as one `+` chain (usually 2-6 steps), ending with a check (`wait_for`). Only stop to read the screen where you must decide something.
+2. **Save what you may need again.** If there is any possibility that you or another agent will need the same steps again (the task repeats, you'll check the same screen after each build, the user may ask again), group the commands into a script and save it on the phone: once a chain works, send it again with `--save-as NAME --description "..."` added (that saves it instead of running it), then use `$C run_script NAME`. **Start every task with `$C list_scripts`**: a script may already exist.
+3. **If a saved script fails, repair it.** Don't just finish by hand: fix the failing step, check the fixed chain once, and save it again under the same name.
+4. **Check `app=` in each screen header.** If it isn't the app you're driving (e.g. `com.anthropic.claude`, the user's chat), don't tap; use `ask_user`. `export PHONE_APP=<package>` makes the phone refuse taps in other apps for you.
+5. **When only the person can do it** (unlock, sign-in, file picker, a permission or Play Protect prompt), use `ask_user "<one short instruction>" wait=80`: it rings the phone. Never type passwords or PINs, sign in, send messages or buy anything.
+6. Never save the pairing code to memory or files, or commit it.
+
+## Connect
+
+If you don't have a pairing code yet, tell the user, as a short numbered list: (1) on the phone, open Phone Pilot, tap **Start relay mode**, then **Share pairing code** and send it here (it starts with `phonepilot:cf:https://`); (2) follow this chat from another device and leave the phone unlocked and untouched while you work; when the phone rings with a "Claude needs you" card, do what it says and tap **Done**. Then wait for the code.
+
+`phonectl`: `pip install phone-pilot-mcp`, or use `phonectl.py` from a checkout of the repo (`ls -d /home/user/*/phonectl.py /home/user/*/*/phonectl.py`) with `python3`. Relay mode needs `pip install cryptography`. If you already have Phone Pilot MCP tools (`get_screen`, `tap_text`, `batch`, `set_pairing`, ...), call them instead: same names and arguments.
+
+```bash
+export PHONE_PAIRING="phonepilot:cf:https://phonepilot-relay.ppilot-2702dc.workers.dev#HEXKEY"   # the code the user sent
+export PHONE_APP="com.example.notes"           # optional guard: taps refuse in other apps
+C="timeout 100 phonectl"                       # or: C="timeout 100 python3 /path/to/phonectl.py"
+$C get_screen --timeout 60                     # test the connection
+$C list_scripts                                # flows saved on the phone earlier
+```
+
+`503 phone not connected` = relay mode is off or the phone is offline: retry once after ~20 s, then ask the user to tap **Start relay mode**. Other errors: `reference/troubleshooting.md`.
+
+## The loop: read, act in batches, check
+
+Every action returns the new screen (`ok: ...` or `error: ...`, then the screen), so you rarely need a separate `get_screen`:
+
+```
+Screen #12  app=com.example.notes  size=1080x2400
+[5] Button "Save" (id=save_btn) @540,1820 [click]
+[6] EditText "" hint="Title" (id=title) @540,1521 [click,long,edit,focused]
+```
+
+```bash
+$C status "Notes: add a note"                                   # task line shown on the phone
+$C launch_app com.example.notes
+$C tap_text "New note" + type_text text="Shopping" into=Title + tap_text Save + wait_for text="Shopping" timeout=5
+$C tap_text "Not now" optional=true + tap_text Settings          # optional: skipped if the popup isn't there
+```
+
+A batch stops at the first failing step and says which (`3. tap_text: FAILED: ...`); fix that step and send the rest again.
+
+## Core commands
+
+| Command | Does |
+|---|---|
+| `get_screen` | Numbered list of what's on screen (`labels=false`: never attach a screenshot) |
+| `tap_text "Save"` / `exact=true` / `res_id=save_btn` | Tap by visible text (case-insensitive "contains"), or resource id; waits up to 2 s for it |
+| `tap_id 5` | Tap item 5 of the latest screen (only safe before anything navigates) |
+| `type_text text="hi" into=Title` | Type into the field with that hint or label (`res_id=`, `id=`; `submit=true` presses Enter) |
+| `wait_for text="Saved" timeout=5` / `wait_gone text="Loading"` | Wait on the phone until it appears / disappears |
+| `scroll_to text="Log"`, `scroll down`, `tap X Y`, `swipe X1 Y1 X2 Y2` | Scrolling and gestures (real pixels) |
+| `press_button back` (home, recents) | System buttons |
+| `launch_app com.example.notes` / `list_apps "notes"` | Open an app / find its package |
+| `get_text text="Log"` | Full, uncut text of one item |
+| `screenshot` | Saves a jpg in the temp folder and prints its path; Read it |
+| `ask_user "..." wait=80` | Ring the person and wait for Done |
+| `status "Task"` / `status ""` | Task line on the phone; clear it at the end |
+| `install_apk app-debug.apk` (or a URL) | Install a build |
+| `run_script NAME` / `list_scripts` / `--save-as NAME` | Saved scripts on the phone |
+
+`observe=false` on a step skips returning the screen. If a command answers `Paused by the user on the phone`, wait 30 s and send it again.
+
+## When to read the reference files
+
+Open these only when you need them (paths relative to this skill's folder):
+- `reference/commands.md`: every command and option, batch options (`--dismiss`, `stop_if`, `--keep-going`), text matching, item numbers, going fast.
+- `reference/saved-scripts.md`: saved scripts in detail (variables, naming, robustness) and YAML test files (`phonectl run test.yaml`).
+- `reference/scenarios.md`: worked examples (check a build, a long job with a file picker and timing, the after-every-build loop) and how to time steps.
+- `reference/troubleshooting.md`: connection errors, the phone's status strip, and known pitfalls (file picker, DeX, keyboard, installs, Play Protect, relay drops, updates).
+
+## Report
+
+Say what you did, what the screen showed (quote on-screen text), the time per step when asked, anything that failed with the exact error, and the names of scripts you saved. Distinguish app bugs from Phone Pilot or connection problems. Clear the task line with `$C status ""`.
+
+**Last step: open the Claude app on the phone** (`$C launch_app com.anthropic.claude observe=false`), so the user lands on the chat, unless the task's result is meant to stay on screen (e.g. something playing). Do it only at the very end; send no taps after it.
