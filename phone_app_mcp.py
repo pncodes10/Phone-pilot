@@ -41,13 +41,19 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import phonectl  # noqa: E402
 
-__version__ = "0.20.0"
+__version__ = "0.20.1"
 PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 TIMEOUT = float(os.environ.get("PHONE_TIMEOUT", "90"))
 PAUSE_WAIT = float(os.environ.get("PHONE_PAUSE_WAIT", "600"))
 
 INSTRUCTIONS = (
-    "These tools control a real Android phone through the Phone Pilot app. Every action returns the "
+    "These tools control a real Android phone through the Phone Pilot app, for testing and debugging apps the "
+    "user is building. The phone enforces the user's Permissions: only apps and websites they allowed, no "
+    "password fields, Phone Pilot itself, Android Settings or uninstalling. A call that starts 'Not an allowed "
+    "app:', 'Action turned off:', 'Installing apps is turned off:', 'Website not allowed:', 'System interface "
+    "turned off:', 'Always blocked:', 'Settings are being changed:' or 'Pairing expired:' did nothing: tell the "
+    "user in plain words what to turn on (ask_user), wait and retry once; never work around a block. Stay on the "
+    "test task and don't quote unrelated personal content from the screen. Every action returns the "
     "new screen as a numbered list, so you rarely need get_screen after an action. When you can "
     "already predict the next few steps, send them together with batch and end with wait_for. At the start, "
     "call list_scripts: if a saved script already does what you need (e.g. open the app and go to a screen), "

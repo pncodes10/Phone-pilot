@@ -12,7 +12,26 @@ flows on the phone and hand control back to you whenever a person is needed.
   alt="An AI agent taps 12 × 7 = 84 in Calculator, asks the person to check it on an orange card, then a saved script replays the same steps"></p>
 <p align="center"><sub>The agent drives the phone through Phone Pilot (real time, idle pauses cut). The strip at the top shows each action.</sub></p>
 
+**Built for testing and debugging your own apps, with access you control on the phone.** Every app and website
+starts blocked until you allow it, changes need your fingerprint or screen lock, pairing codes expire after 24 hours,
+and passwords, Android Settings and uninstalling are always off-limits. See [Security at a glance](#security-at-a-glance).
+
 Phone Pilot is an independent project. It is not made or endorsed by Anthropic or any phone maker.
+
+## Security at a glance
+
+| Protection | What it means |
+|---|---|
+| **You start every session** | Relay mode or the bridge is off until you turn it on. A status strip shows each action with **Pause** and **Stop**. |
+| **Apps off by default** | The agent can read and act only in apps you switch on in **Permissions**. Everywhere else it is refused. |
+| **Websites, installs, notifications off by default** | No website opens until you list it. Installing builds and the notification shade / quick settings each need a switch. |
+| **Changes need you** | Permissions change only on the phone, after you review the changes and confirm with fingerprint, face or screen lock. No command can change them. |
+| **Always blocked** | Password and PIN fields, Phone Pilot's own screens, Android Settings, uninstalling apps, Play Protect warnings. |
+| **Expiring, encrypted pairing** | Codes expire after 24 hours, and **Forget this computer** cancels one at once. Relay messages are end-to-end encrypted (AES-256-GCM). |
+| **Clear refusals** | A blocked command does nothing and says what to ask you. The skill tells the agent never to work around a block. |
+
+Full model, including what is best effort: [docs/security.md](docs/security.md). Details:
+[Safety limits](#safety-limits).
 
 ## Quick start
 
@@ -22,7 +41,9 @@ Phone Pilot is an independent project. It is not made or endorsed by Anthropic o
 2. **Android 13+:** sideloaded apps need one extra permission before they can use accessibility. Try to turn the
    service on once, then go to Settings → Apps → Phone Pilot → ⋮ → **Allow restricted settings**.
 3. Open Phone Pilot → **Open Accessibility settings** → Phone Pilot → turn it on.
-4. Turn on **AI agent** (relay mode) and tap **Share** to copy the pairing code. Or turn on **Computer** (the Wi-Fi
+4. Open **Permissions**, switch on the app you're testing (every app starts off) and tap **Save** (confirm with
+   your fingerprint or screen lock).
+5. Turn on **AI agent** (relay mode) and tap **Share** to copy the pairing code. Or turn on **Computer** (the Wi-Fi
    bridge) and copy the address it shows.
 
 **2. Claude Code**
@@ -48,7 +69,7 @@ Python 3.9+. Config examples: [`PYPI.md`](PYPI.md). From a checkout: `python3 ph
 `PHONE_PAIRING` set, one command per action (or `python3 phonectl.py` from a checkout).
 
 The pairing code and the bridge token work like passwords: anyone who has one can control the phone while relay mode
-or the bridge is on. Tap **New pairing code** in the app to cut off an old one.
+or the bridge is on. Codes expire after 24 hours; **Forget this computer** in the app cuts one off at once.
 
 ## Try it
 
@@ -75,7 +96,8 @@ Ask your agent things like:
 - **Batch:** several steps in one round trip (`tap_text Edit + type_text x + tap_text Save`).
 - **Test:** replayable YAML scripts (`phonectl run test.yaml`, no AI needed, fits in CI) and named scripts saved on
   the phone (`run_script`).
-- **Install builds:** `.apk` or `.zip` (split APKs too) from your computer or a link.
+- **Install builds:** `.apk` or `.zip` (split APKs too) from your computer or a link (once you turn on
+  **Installing apps**).
 - **Hand off:** `ask_user` rings the phone and waits for you to tap Done; a status strip shows each action with
   **Pause** and **Stop** buttons.
 - **On-phone agent (optional):** with your own Claude API key, the app can run a task by itself, with no computer.
@@ -175,7 +197,7 @@ Ask your agent things like:
 - [Example test script](examples/storage-planner.yaml).
 - [Build the app yourself](docs/advanced.md#build-it-yourself): open `android-app/` in Android Studio, plain Java,
   no libraries.
-- [Privacy policy](docs/PRIVACY.md) · [Security policy](SECURITY.md) · [Licence: MIT](LICENSE)
+- [Security model](docs/security.md) · [Privacy policy](docs/PRIVACY.md) · [Security policy](SECURITY.md) · [Licence: MIT](LICENSE)
 - Questions and bugs: [GitHub issues](https://github.com/pncodes10/Phone-pilot/issues).
 
 Not intended for anyone under 18.

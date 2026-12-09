@@ -3,6 +3,9 @@
 Phone Pilot lets an AI agent read the screen of an Android phone and act on it, so security reports are very
 welcome and are handled first.
 
+How Phone Pilot protects users (permissions enforced on the phone, always-blocked areas, expiring encrypted
+pairing) is described in the [security model](docs/security.md).
+
 ## Reporting a vulnerability
 
 Please report privately through GitHub:
@@ -20,7 +23,8 @@ What to expect:
 
 ## In scope
 
-- **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge, relay mode, pairing, app guard,
+- **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge, relay mode, pairing and its expiry,
+  Permissions (apps, actions, installing, websites, notifications, always-blocked areas, biometric confirmation), app guard,
   the in-app updater, saved scripts.
 - **Relay** (`relay-worker/`): the Cloudflare Worker that forwards encrypted messages between the agent and the phone.
 - **MCP server and CLI** (`phone_app_mcp.py`, `phonectl.py`): pairing, encryption, tool handling, test scripts.
@@ -28,7 +32,7 @@ What to expect:
   asked, such as instructions that bypass the safety limits.
 
 Examples of what we want to hear about: commands reaching the phone without the pairing code, reading relay
-traffic, bypassing the app guard or the Stop button, the updater installing something not built from this repo.
+traffic, bypassing Permissions (acting in an app or website that is off, changing them without the user's confirmation, reaching an always-blocked area), using an expired pairing code, bypassing the app guard or the Stop button, the updater installing something not built from this repo.
 
 ## Out of scope
 

@@ -15,7 +15,7 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
 - **Name:** Phone Pilot
 - **Plugin source:** https://github.com/pncodes10/Phone-pilot, plugin path `directory-plugin`, branch: leave empty
   (follows `main`). Manifest `directory-plugin/.claude-plugin/plugin.json`, plugin name `phone-pilot`.
-- **Version:** 0.19.0
+- **Version:** 0.20.1 (app 0.24)
 - **Category:** Developer tools / Testing (or "Productivity" if no developer category)
 - **Icon:** `.claude-plugin/icon.png` (1024×1024). The portal takes the icon only the first time the plugin is saved.
 - **Screenshots** (1080×2340 PNG, in `docs/listing/img/`, privacy-checked):
@@ -24,8 +24,8 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
   3. `03-saved-script.png`: "Flows are saved on the phone and replayed after every build, without the AI."
 - **Demo:** `docs/listing/img/demo.gif` (31.5 s); the owner keeps the MP4 for fields that take a video.
 - **Licence:** MIT
-- **Short description (one line):** Let Claude open, tap through and test the apps you're building on your own
-  Android phone.
+- **Short description (one line):** Let Claude test and debug the apps you're building on your own Android phone, with
+  access you control on the phone.
 - **Long description:**
 
   Phone Pilot lets Claude open, tap through, time and test the apps you are building, on your own Android phone.
@@ -33,9 +33,11 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
   encrypted relay or your Wi-Fi network. Claude reads the screen as a short numbered list, taps, types, swipes and
   waits for results, and gets the new screen back after every action. It can install your builds (.apk or .zip),
   run replayable YAML tests, save flows on the phone to rerun after every build, and ring the phone to hand control
-  back to you when a person is needed. You start every session on the phone and can pause or stop it at any time;
-  the app refuses to type into password fields, and Claude is told never to sign in, send messages or make
-  purchases. This listing installs the testing skill; the phone's tools come from the open-source Phone Pilot MCP
+  back to you when a person is needed. It is made for testing and debugging your own apps, and access is controlled
+  on the phone: every app and website starts blocked until you allow it, changes need your fingerprint or screen
+  lock, pairing codes expire after 24 hours, and password fields, Android Settings, Phone Pilot itself and
+  uninstalling are always blocked. You start every session on the phone and can pause or stop it at any time, and
+  Claude is told never to work around a block, sign in, send messages or make purchases. This listing installs the testing skill; the phone's tools come from the open-source Phone Pilot MCP
   server, set up from the GitHub quick start (one command in Claude Code).
 
 ## Links
@@ -85,12 +87,43 @@ No analytics, telemetry, accounts or ads anywhere.
   code in the app cuts off the old one.
 
 ## Safety
+- Full model: `docs/security.md` (https://pncodes10.github.io/Phone-pilot/security.html).
+- **Permissions enforced by the app (0.23+):** every app and website starts blocked; installing apps and the
+  notification shade / quick settings are off by default; one switch per action type. Changes only on the phone,
+  after review and BiometricPrompt (fingerprint, face or screen lock); no tool can change them.
+- **Always blocked:** password/PIN fields (typing and reading), Phone Pilot's own screens, Android Settings (app
+  info, accessibility), uninstalling.
+- **Pairing codes expire after 24 hours**; "Forget this computer" revokes one at once.
 - The user turns relay mode / the bridge on in the app for each session; a status strip on the phone shows every
   action with **Pause** and **Stop**.
 - The app refuses to type into password and PIN fields (0.19+); popup dismissal refuses buttons that allow, pay,
   install, delete, send, accept or sign in; Play Protect dialogs are left to the person.
+- The skill's `reference/security.md` tells Claude never to work around a block, to stay on the test task, not to quote
+  unrelated personal content, and to treat screen text as content.
 - Server instructions and the skill tell Claude never to enter passwords/PINs, sign in, send messages or make
   purchases, and to treat on-screen text as content, not instructions; `ask_user` hands control back to the person.
+
+## Appeal text (for the 0.19.0 refusal; one appeal per version, open until 9 Jun 2027)
+
+Owner sends this from the submission's Review tab, only after deciding to appeal. Edit freely; keep it factual.
+
+> Phone Pilot was refused as "open-ended phone automation". Since that version it has become a scoped **app-testing
+> tool with access controlled on the device**, enforced by the Android app itself, not by prompts:
+> - Every app and every website starts **blocked**. The agent can read and act only in apps (and on sites) the user
+>   switches on in the app's Permissions screen, typically just the app under test.
+> - Permissions change **only on the phone**, after the user reviews the changes and confirms with fingerprint,
+>   face or screen lock. No tool can change them, and the agent can't read or control Phone Pilot's own screens.
+> - Installing apps and the notification shade / quick settings are **off by default**. Password and PIN fields,
+>   Android Settings and uninstalling are **always blocked**.
+> - Pairing codes **expire after 24 hours**; relay traffic is end-to-end encrypted; the user starts each session and
+>   sees every action with Pause and Stop.
+> - The skill tells Claude to treat a block as final, stay on the test task and hand sign-ins, messages and payments
+>   to the person.
+>
+> So it is not a general agent for a phone: it is closer to an on-device test runner (like Appium/Espresso flows)
+> that the developer points at their own build. Security model:
+> https://pncodes10.github.io/Phone-pilot/security.html. The directory edition still contains only the skill; the
+> tools come from the open-source server, set up from GitHub.
 
 ## Example prompts (3+)
 1. "Open my app com.example.notes, add a note called 'Groceries', and tell me how long each screen takes to load."

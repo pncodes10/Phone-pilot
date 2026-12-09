@@ -20,8 +20,15 @@ The app uses Android's accessibility service to read the screen and perform taps
 paired agent asks. Commands travel over your Wi-Fi network or through an encrypted relay that cannot read them. You
 start every session on the phone and can stop it at any time.
 
+## Built for testing, with access you control
+
+Phone Pilot is made for testing and debugging your own apps. Every app and website starts blocked until you allow it
+on the phone, confirmed with your fingerprint or screen lock. Pairing codes expire after 24 hours. Passwords, Android
+Settings and uninstalling are always blocked. Read the [security model](security.html).
+
 ## Policies
 
+- [Security model](security.html)
 - [Privacy policy](PRIVACY.html)
 - [Security policy and reporting](https://github.com/pncodes10/Phone-pilot/security/policy)
 - [Licence (MIT)](https://github.com/pncodes10/Phone-pilot/blob/main/LICENSE)

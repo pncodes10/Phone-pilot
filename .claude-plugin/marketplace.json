@@ -1,13 +1,13 @@
 {
   "name": "phone-pilot",
   "owner": { "name": "pncodes10", "url": "https://github.com/pncodes10" },
-  "metadata": { "description": "Phone Pilot: let an AI agent drive and test apps on your Android phone." },
+  "metadata": { "description": "Phone Pilot: let an AI agent test and debug your apps on your Android phone, with access you control on the phone." },
   "plugins": [
     {
       "name": "phone-pilot",
       "source": "./",
-      "description": "MCP server with the phone's tools (tap, type, read the screen, batch, install builds, run test scripts) plus a testing skill.",
-      "version": "0.20.0",
+      "description": "MCP server with the phone's tools (tap, type, read the screen, batch, install builds, run test scripts) plus a testing skill. Apps and websites start blocked until you allow them on the phone.",
+      "version": "0.20.1",
       "category": "testing"
     }
   ]

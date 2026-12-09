@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phone-pilot-mcp"
-version = "0.20.0"
-description = "Let AI agents drive and test apps on an Android phone through the Phone Pilot app (MCP server + CLI)."
+version = "0.20.1"
+description = "Let AI agents test and debug apps on an Android phone through the Phone Pilot app, with access controlled on the phone (MCP server + CLI)."
 readme = "PYPI.md"
 license = "MIT"
 license-files = ["LICENSE"]

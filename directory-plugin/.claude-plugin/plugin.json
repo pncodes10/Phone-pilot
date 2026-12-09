@@ -1,8 +1,8 @@
 {
   "name": "phone-pilot",
   "displayName": "Phone Pilot",
-  "version": "0.20.0",
-  "description": "Let Claude open, tap through and test the apps you're building on your own Android phone. This skill teaches Claude to drive the open-source Phone Pilot app well; the phone's tools come from the Phone Pilot server (setup on GitHub).",
+  "version": "0.20.1",
+  "description": "Let Claude open, tap through and test the apps you're building on your own Android phone, for testing and debugging only. Access is controlled on the phone: every app and website starts blocked until you allow it with your fingerprint, and pairing codes expire after 24 hours. This skill teaches Claude to drive the open-source Phone Pilot app safely; the phone's tools come from the Phone Pilot server (setup on GitHub).",
   "author": {
     "name": "pncodes10",
     "url": "https://github.com/pncodes10"

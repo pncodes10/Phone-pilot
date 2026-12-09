@@ -1,6 +1,6 @@
 # Phone Pilot privacy policy
 
-_Last updated: 7 December 2026_
+_Last updated: 9 December 2026_
 
 Phone Pilot is an open-source Android app, MCP server, command-line tool (`phonectl`) and Claude Code plugin/skill that
 lets an AI agent you choose read and operate your own Android phone, mostly to test apps you are building. This page
@@ -22,6 +22,11 @@ Phone Pilot uses Android's accessibility service. It reads only when a command f
 
 The accessibility service has to stay switched on for commands to work, but the app does not record or upload your
 screen in the background. You start each session on the phone, and the Stop button ends it.
+
+From version 0.23 the app reads and acts only in the apps you switch on in its **Permissions** (every app starts
+off), and only on the websites you list. It never reads password or PIN fields, its own screens or Android Settings,
+and it leaves the notification shade alone unless you turn that on. Permissions change only on the phone, after
+your fingerprint, face or screen lock. See the [security model](security.html).
 
 ## Where it goes
 
@@ -78,9 +83,9 @@ default the system temp folder). Nothing is sent to the maintainer.
 ## Other people's information
 
 Your screen can show other people's messages, contacts or data. When you connect an agent, it can see whatever is on
-screen. You are responsible for what you let it see. The skill tells agents never to enter passwords or PINs, sign
-in, send messages or make purchases, and to hand control back to you for anything sensitive. You can limit
-actions to specific apps with the app guard (`PHONE_APP`).
+screen in the apps you have allowed. You are responsible for what you let it see. The skill tells agents never to enter passwords or PINs, sign
+in, send messages or make purchases, and to hand control back to you for anything sensitive. Keep only the app
+you are testing switched on in Permissions; the app guard (`PHONE_APP`) can narrow that further for one session.
 
 ## Children
 
@@ -90,7 +95,8 @@ Phone Pilot is a developer tool and is not intended for anyone under 18.
 
 - Turn the accessibility service off, or press Stop, at any time.
 - Use the Wi-Fi bridge instead of a relay, or run your own relay (`relay-worker/` or your own ntfy server).
-- Make a new pairing code in the app to cut off any agent that has the old one.
+- Pairing codes expire after 24 hours; **Forget this computer** in the app cuts off any agent that has the current one.
+- Switch apps, actions, installing, websites and notifications on or off in **Permissions**.
 - Turn off automatic update checks in the app.
 - Uninstall the app to delete everything it stored.
 

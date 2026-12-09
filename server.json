@@ -2,14 +2,14 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.pncodes10/phone-pilot",
   "title": "Phone Pilot",
-  "description": "Drive and test apps on an Android phone through the Phone Pilot app. No USB or ADB.",
+  "description": "Test and debug apps on an Android phone through the Phone Pilot app, with access controlled on the phone.",
   "repository": { "url": "https://github.com/pncodes10/Phone-pilot", "source": "github" },
-  "version": "0.20.0",
+  "version": "0.20.1",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "phone-pilot-mcp",
-      "version": "0.20.0",
+      "version": "0.20.1",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         { "name": "PHONE_PAIRING", "description": "Bridge address from the app, bridge:URL#TOKEN (or a phonepilot: relay code)", "isRequired": false, "isSecret": true },
