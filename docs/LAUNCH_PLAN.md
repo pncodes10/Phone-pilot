@@ -370,7 +370,7 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   data-handling answers in `docs/listing/portal-answers.md`. Screenshots (3) and demo GIF done 2026-12-08 in
   `docs/listing/img/`.
 
-### [~] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
+### [x] 4.3 Submit at claude.ai/directory/manage 🔒 GATE
 - Owner does the portal steps (paid plan account needed); Claude prepares every field's text in
   `docs/listing/portal-answers.md` to copy-paste. Submission type: **Plugin bundle** (local MCP server inside the
   plugin; no remote connector).
@@ -382,6 +382,9 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
   `directory-plugin/`, which passed every check (1 skill, no MCP servers, lints, name/publisher checks). The full
   plugin stays installable from GitHub. CI keeps the two in sync (`scripts/check_directory_plugin.py`). Revisit if
   the project ever gets a company and a domain (Verified status allows listing the full plugin).
+- **Submitted 2026-12-09** (owner's go-ahead; owner ticked the compliance agreements): `main @ 8c07561`, path
+  `directory-plugin`, auto-publish on. Status: "waiting for a security scan"; next step shows under Submissions.
+  Once approved, the owner publishes the first version from the portal. Record the outcome here.
   Best order: Pages on → 3.1/3.2 published (so `uvx` works) → screenshots → submit. Wait for the reply to the
   0.1 scope email first if it arrives in time.
 
@@ -461,7 +464,8 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 **Decisions and outward-facing steps:**
 11. ~~**Icon**~~ **done 2026-12-08:** the owner chose the paper-plane icon (option C).
 12. ~~Skill name~~ **done 2026-12-09:** the owner kept `phone-pilot-test`.
-13. **Directory submission (4.3)** — at claude.ai/directory/manage with a paid-plan account, pasting from
+13. ~~**Directory submission (4.3)**~~ **submitted 2026-12-09** (directory edition); check Submissions for the
+    scan/review result, then publish. Originally: at claude.ai/directory/manage with a paid-plan account, pasting from
     `docs/listing/portal-answers.md`. Best after 1–3 and 5–9, and after Anthropic's reply to the scope email if it
     comes soon. Record the date and any feedback here.
 14. **Community list PRs (3.4)** — `docs/outreach/community-lists.md`, after PyPI is live.
@@ -495,3 +499,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: app 0.20 released: relay mode / bridge come back on after a self-update; new paper-plane launcher icon.
 - 2026-12-09: owner kept the skill name `phone-pilot-test`.
 - 2026-12-09: directory check: repo root blocked (Verified-only rules); directory edition `directory-plugin/` passes.
+- 2026-12-09: 4.3 submitted to the Claude Directory (directory edition, main @ 8c07561); waiting for the security scan.
