@@ -1,7 +1,7 @@
 {
   "name": "phone-pilot",
   "displayName": "Phone Pilot",
-  "version": "0.20.1",
+  "version": "0.20.2",
   "description": "Test and debug the apps you're building on your own Android phone: an MCP server with the phone's tools plus a testing skill. Access is controlled on the phone: apps and websites start blocked, changes need your fingerprint, pairing codes expire after 24 hours.",
   "author": {
     "name": "pncodes10",

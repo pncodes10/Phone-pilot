@@ -1,6 +1,6 @@
 ---
 name: "phone-pilot-test"
-description: "Drive the user's Android phone through the Phone Pilot app (shared Cloudflare relay, Wi-Fi bridge + tunnel, or MCP server) to open, tap through, time and test apps being built, run replayable YAML test scripts and saved scripts, install builds and read full on-screen text such as an app's log view."
+description: "Drive the user's Android phone through the Phone Pilot app (its encrypted relay or Wi-Fi bridge) to open, tap through, time and test apps being built, run replayable YAML test scripts and saved scripts, install builds and read full on-screen text such as an app's log view."
 license: "MIT"
 ---
 
@@ -26,7 +26,7 @@ Phone Pilot is an Accessibility Service app on the user's Android phone. You sen
 
 If you don't have a pairing code yet, tell the user, as a short numbered list: (1) on the phone, open Phone Pilot, tap **Start relay mode**, then **Share pairing code** and send it here (it starts with `phonepilot:cf:https://`); (2) in Phone Pilot, open **Permissions**, turn on the app(s) to test (every app starts off), add any websites I should open, turn on **Installing apps** if I should install builds, and tap **Save**; (3) follow this chat from another device and leave the phone unlocked and untouched while you work; when the phone rings with a "Agent needs you" card, do what it says and tap **Done**. Then wait for the code.
 
-`phonectl`: `pip install phone-pilot-mcp`, or use `phonectl.py` from a checkout of the repo (`ls -d /home/user/*/phonectl.py /home/user/*/*/phonectl.py`) with `python3`. If you already have Phone Pilot MCP tools (`get_screen`, `tap_text`, `batch`, `set_pairing`, ...), call them instead: same names and arguments.
+**Tools.** This skill doesn't include the phone's tools. They come from the full **`phone-pilot` plugin** by the same publisher, which provides the MCP tools (`get_screen`, `tap_text`, `batch`, `set_pairing`, ...) and the `phonectl` command line with the same names and arguments. If you have the MCP tools, call them; the examples below use `phonectl`. If you have neither, tell the user the Phone Pilot plugin isn't set up and point them to the project page above; don't install anything yourself.
 
 ```bash
 export PHONE_PAIRING="phonepilot:cf:https://phonepilot-relay.ppilot-2702dc.workers.dev#HEXKEY"   # the code the user sent

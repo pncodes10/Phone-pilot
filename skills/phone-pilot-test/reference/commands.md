@@ -59,7 +59,7 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 
 ### Batch by default
 
-Every round trip costs tunnel time and, worse, one of your turns: reading the result and deciding the next tap. So **send what you already know in one batch**, and only come back to read the screen where you genuinely need to decide something.
+Every round trip costs connection time and, worse, one of your turns: reading the result and deciding the next tap. So **send what you already know in one batch**, and only come back to read the screen where you genuinely need to decide something.
 
 ```bash
 $C tap_text Settings + tap_text "Dark mode" + press_button back + wait_for text="Home" timeout=5
@@ -76,13 +76,13 @@ $C tap_text Settings + tap_text "Dark mode" + press_button back + wait_for text=
 - Each step reports its time (`[840 ms]`), so timing runs can be batched too.
 - **Inside a batch, target by text** (`tap_text`, `type_text ... into=`, `wait_for`). Screens change between steps, so `tap_id` numbers are only safe for the first step(s), before anything navigates. If a step's target only becomes known after seeing the next screen, end the batch there.
 - `observe=false` on the last step skips the closing screen (you get one line per step).
-- **Keep the waits short**: the whole batch must finish in about 80 s, the tunnel's limit. Put long waits (`install_apk`, `wait_for ... timeout=60`) in their own call.
+- **Keep the waits short**: the whole batch must finish in about 80 s (the connection's limit). Put long waits (`install_apk`, `wait_for ... timeout=60`) in their own call.
 - **Only break the batch** when the next step depends on what appears (a result you must read, an unknown list, a choice). That is where you think; everything else goes in one go.
 - Add `status "Task" steps='[...]'` first for longer flows, so the user sees what's coming.
 
 ### Go fast
 
-Each `phonectl` call costs about 0.6-1 s of connection time (relay or tunnel), plus the time the screen takes to settle. Most of a run is spent on calls you didn't need:
+Each `phonectl` call costs about 0.6-1 s of connection time, plus the time the screen takes to settle. Most of a run is spent on calls you didn't need:
 - **Batch** (above) instead of one call per command.
 - **Read the returned screen.** Every action already returns it; don't follow an action with `get_screen`.
 - **Tap by text** (`tap_text Save`) when you know the label: no need to read the screen first. Use `tap_id` for items without a unique label.

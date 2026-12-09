@@ -15,7 +15,7 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
 - **Name:** Phone Pilot
 - **Plugin source:** https://github.com/pncodes10/Phone-pilot, plugin path `directory-plugin`, branch: leave empty
   (follows `main`). Manifest `directory-plugin/.claude-plugin/plugin.json`, plugin name `phone-pilot`.
-- **Version:** 0.20.1 (app 0.24)
+- **Version:** 0.20.2 (app 0.24)
 - **Category:** Developer tools / Testing (or "Productivity" if no developer category)
 - **Icon:** `.claude-plugin/icon.png` (1024×1024). The portal takes the icon only the first time the plugin is saved.
 - **Screenshots** (1080×2340 PNG, in `docs/listing/img/`, privacy-checked):

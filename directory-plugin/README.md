@@ -20,9 +20,9 @@ What the agent may do is set and enforced **on the phone**, by the Phone Pilot a
 Full security model: https://pncodes10.github.io/Phone-pilot/security.html
 
 This edition holds only the `phone-pilot-test` skill: how to drive the phone well (batching steps, waiting for
-results, saved scripts, handing control back to you) and troubleshooting. The phone's tools come from the Phone
-Pilot app and its MCP server; set them up by following the quick start at
-https://github.com/pncodes10/Phone-pilot#quick-start.
+results, saved scripts, handing control back to you) and troubleshooting. It contains no server or code. The
+phone's tools come from the Phone Pilot Android app together with the full **`phone-pilot` plugin** by the same
+publisher (project page: https://github.com/pncodes10/Phone-pilot).
 
 Phone Pilot is an independent, MIT-licensed project. It is not made or endorsed by Anthropic.
 
