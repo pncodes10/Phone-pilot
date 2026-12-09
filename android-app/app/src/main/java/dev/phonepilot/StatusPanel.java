@@ -207,6 +207,7 @@ final class StatusPanel {
             askMessage = message;
             askStart = SystemClock.uptimeMillis();
         }
+        svc.undimIfNeeded();   // the person must be able to read the card
         stopAlarm();
         notifyUser(message, alert);
         if ("alarm".equals(alert)) startAlarm(ringSeconds);

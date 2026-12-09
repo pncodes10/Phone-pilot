@@ -126,7 +126,10 @@ public class PilotService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // Remember when the UI last changed, so actions can wait just until it settles.
         CharSequence pkg = event.getPackageName();
-        if (pkg == null || !getPackageName().contentEquals(pkg)) lastUiEvent = android.os.SystemClock.uptimeMillis();
+        if (pkg == null || !getPackageName().contentEquals(pkg)) {
+            lastUiEvent = android.os.SystemClock.uptimeMillis();
+            undimIfNeeded();
+        }
         if (pkg != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && !getPackageName().contentEquals(pkg)) {
             String p = pkg.toString();
@@ -147,15 +150,19 @@ public class PilotService extends AccessibilityService {
                 || pkg.contains("packageinstaller") || pkg.contains("photopicker") || pkg.contains("mediaprovider");
     }
 
-    /** Keep the screen on for 5 minutes after each remote command (bridge or relay), without the visible bar. */
+    /**
+     * Keep the screen on for 5 minutes after each remote command (bridge or relay), without the visible bar. It is
+     * dimmed while nothing happens (see DIM_AFTER_MS), so it doesn't sit at full brightness during a long run.
+     */
     @SuppressWarnings("deprecation")
     void keepAwake() {
-        awakeUntil = android.os.SystemClock.uptimeMillis() + AWAKE_MS;
+        lastCommand = android.os.SystemClock.uptimeMillis();
+        awakeUntil = lastCommand + AWAKE_MS;
         try {
             synchronized (this) {
                 if (awake == null) {
                     android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-                    awake = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    awake = pm.newWakeLock(android.os.PowerManager.SCREEN_DIM_WAKE_LOCK
                             | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "phonepilot:remote");
                     awake.setReferenceCounted(false);
                 }
@@ -170,12 +177,28 @@ public class PilotService extends AccessibilityService {
 
     /** How long the screen stays on after the last remote command; long enough for Claude to think between steps. */
     static final long AWAKE_MS = 5 * 60 * 1000L;
+    /** Dim the screen after this long with no command and no change on screen (and no "Claude needs you" card). */
+    static final long DIM_AFTER_MS = 10 * 1000L;
+    /** Brightness while dimmed, 0..1 (the system's own minimum is about 0.0-0.02). */
+    static final float DIM_LEVEL = 0.04f;
+    private volatile long lastCommand = 0;
+    private volatile boolean dimmed = false;   // changed on the main thread only
 
     /** Adds or removes the keep-awake window to match the current state. Runs on the main thread. */
     private final Runnable syncAwakeView = new Runnable() {
         @Override public void run() {
             boolean want = android.os.SystemClock.uptimeMillis() < awakeUntil && !sensitive(fgPkg);
             WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            long now = android.os.SystemClock.uptimeMillis();
+            long idleSince = Math.max(lastCommand, lastUiEvent);
+            boolean dim = want && now - idleSince >= DIM_AFTER_MS && !panel.asking();
+            main.removeCallbacks(dimCheck);
+            if (want && !dim) main.postDelayed(dimCheck, Math.max(200, idleSince + DIM_AFTER_MS - now + 50));
+            if (want && awakeView != null && dim != dimmed) {
+                WindowManager.LayoutParams lp = (WindowManager.LayoutParams) awakeView.getLayoutParams();
+                lp.screenBrightness = dim ? DIM_LEVEL : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                try { wm.updateViewLayout(awakeView, lp); dimmed = dim; } catch (Exception e) { Log.add("Dimming failed: " + e); }
+            }
             if (want && awakeView == null) {
                 View v = new View(PilotService.this);
                 WindowManager.LayoutParams lp = new WindowManager.LayoutParams(1, 1,
@@ -185,15 +208,25 @@ public class PilotService extends AccessibilityService {
                                 | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                         PixelFormat.TRANSPARENT);
                 lp.gravity = Gravity.TOP | Gravity.START;
-                try { wm.addView(v, lp); awakeView = v; } catch (Exception e) { Log.add("Keep-awake window failed: " + e); }
+                if (dim) lp.screenBrightness = DIM_LEVEL;
+                try { wm.addView(v, lp); awakeView = v; dimmed = dim; } catch (Exception e) { Log.add("Keep-awake window failed: " + e); }
             } else if (!want && awakeView != null) {
                 try { wm.removeView(awakeView); } catch (Exception ignored) { }
                 awakeView = null;
+                dimmed = false;
             }
         }
     };
 
-    /** Null when the screen is usable, otherwise a short reason. */
+    /** Re-checks whether the screen should be dimmed; scheduled by syncAwakeView. */
+    private final Runnable dimCheck = new Runnable() { @Override public void run() { syncAwakeView.run(); } };
+
+    /** Called when the screen changes or a "Claude needs you" card appears: undim right away if dimmed. */
+    void undimIfNeeded() {
+        if (dimmed) { main.removeCallbacks(syncAwakeView); main.post(syncAwakeView); }
+    }
+
+        /** Null when the screen is usable, otherwise a short reason. */
     String screenProblem() {
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         if (!pm.isInteractive()) return "The phone's screen is off.";

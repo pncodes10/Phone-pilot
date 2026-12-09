@@ -10,8 +10,8 @@ android {
         applicationId 'dev.phonepilot'
         minSdk 30          // Android 11+: needed for accessibility screenshots
         targetSdk 34
-        versionCode 25
-        versionName '0.21'
+        versionCode 26
+        versionName '0.22'
     }
 
     compileOptions {
