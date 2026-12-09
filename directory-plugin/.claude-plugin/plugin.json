@@ -1,7 +1,7 @@
 {
   "name": "phone-pilot",
   "displayName": "Phone Pilot",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "description": "Let Claude open, tap through and test the apps you're building on your own Android phone. This skill teaches Claude to drive the open-source Phone Pilot app well; the phone's tools come from the Phone Pilot server (setup on GitHub).",
   "author": {
     "name": "pncodes10",
