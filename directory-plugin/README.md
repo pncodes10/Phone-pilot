@@ -8,3 +8,20 @@ Pilot app and its MCP server; set them up by following the quick start at
 https://github.com/pncodes10/Phone-pilot#quick-start.
 
 Phone Pilot is an independent, MIT-licensed project. It is not made or endorsed by Anthropic.
+
+## What it reads and where data goes
+
+This plugin contains only instructions (a skill); it runs no code of its own. When Claude follows it with the Phone
+Pilot tools:
+
+- **Read:** the phone's screen text and layout, screenshots, the installed-app list and the results of actions, only
+  when a command asks. The screen can show personal data; you decide what Claude sees, and the app can be limited
+  to named apps. Password fields are never typed into.
+- **Sent to:** `phonepilot-relay.ppilot-2702dc.workers.dev` (relay mode, a Cloudflare Worker run by the maintainer).
+  Messages are end-to-end encrypted with AES-256-GCM using your pairing code, so the relay sees only ciphertext. It
+  holds each message in memory only until it is delivered (at most minutes) and stores nothing. Or, with the Wi-Fi
+  bridge, only your phone on your own network. Links you ask Claude to install builds from are downloaded by the
+  phone.
+- **No** accounts, analytics or tracking. Full details: [privacy policy](https://pncodes10.github.io/Phone-pilot/PRIVACY.html).
+
+Not intended for anyone under 18.
