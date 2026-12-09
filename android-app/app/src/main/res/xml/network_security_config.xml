@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Trust Android's system certificates plus Let's Encrypt's newer roots, "Root YE" and "Root YR".
+  The relay (*.workers.dev) is served with a certificate from the YE1 intermediate. Chrome accepts it, but many
+  phones' system stores don't include Root YE yet, so apps failed with "Trust anchor for certification path not
+  found". The PEM files are the self-signed roots from Let's Encrypt's own repository (letsencrypt/website,
+  static/certs/gen-y). SHA-256: Root YE E1:4F:FC:AD:5B:00:25:73:10:06:CA:A4:3A:12:1A:22:D8:E9:70:0F:4F:B9:CF:85:2F:02:A7:08:AA:5D:56:66,
+  Root YR E5:7B:7E:6F:15:0C:41:91:02:E8:D5:C0:55:72:9F:F9:67:B9:D1:A8:29:BF:00:CE:C8:9C:A6:04:EB:F4:A8:6F.
+  User-installed certificates are still not trusted. Cleartext stays allowed for the Wi-Fi bridge on the local network,
+  as android:usesCleartextTraffic did before (that attribute is ignored once this file exists).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_ye" />
+            <certificates src="@raw/isrg_root_yr" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
