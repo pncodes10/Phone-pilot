@@ -192,6 +192,7 @@ public final class RelayClient {
                 return answer(reqId, null, "The on-phone agent is running; stop it first.", true);
             }
             Log.add("Claude (relay): " + name + " " + input);
+            svc.keepAwake();   // like the bridge: the screen must not time out and lock in the middle of a task
             DeviceTools.Result res = svc.tools.run(name, input);
             return answer(reqId, res, null, res.isError);
         } catch (Exception e) {
@@ -222,7 +223,7 @@ public final class RelayClient {
                 HttpURLConnection c = (HttpURLConnection) new URL(server + "/poll/" + cfId).openConnection();
                 c.setConnectTimeout(20000);
                 c.setReadTimeout(40000);
-                c.setRequestProperty("User-Agent", "PhonePilot/0.20");
+                c.setRequestProperty("User-Agent", "PhonePilot/0.21");
                 stream = c;
                 int code = c.getResponseCode();
                 if (code == 204) { c.disconnect(); backoff = 2000; if (wasDown) { Log.add("Relay connected."); wasDown = false; } continue; }
@@ -264,7 +265,7 @@ public final class RelayClient {
                 h.setDoOutput(true);
                 h.setFixedLengthStreamingMode(data.length);
                 h.setRequestProperty("Content-Type", "application/json");
-                h.setRequestProperty("User-Agent", "PhonePilot/0.20");
+                h.setRequestProperty("User-Agent", "PhonePilot/0.21");
                 OutputStream os = h.getOutputStream();
                 os.write(data);
                 os.close();

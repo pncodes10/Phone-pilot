@@ -147,10 +147,10 @@ public class PilotService extends AccessibilityService {
                 || pkg.contains("packageinstaller") || pkg.contains("photopicker") || pkg.contains("mediaprovider");
     }
 
-    /** Keep the screen on for 3 minutes after each remote command, without the visible bar. */
+    /** Keep the screen on for 5 minutes after each remote command (bridge or relay), without the visible bar. */
     @SuppressWarnings("deprecation")
     void keepAwake() {
-        awakeUntil = android.os.SystemClock.uptimeMillis() + 3 * 60 * 1000L;
+        awakeUntil = android.os.SystemClock.uptimeMillis() + AWAKE_MS;
         try {
             synchronized (this) {
                 if (awake == null) {
@@ -159,13 +159,17 @@ public class PilotService extends AccessibilityService {
                             | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "phonepilot:remote");
                     awake.setReferenceCounted(false);
                 }
-                awake.acquire(3 * 60 * 1000L);
+                awake.acquire(AWAKE_MS);
             }
         } catch (Exception e) { Log.add("Could not take a wake lock: " + e); }
-        main.post(syncAwakeView);
+        // Cancel the previous timer first, then add the window now and remove it when the time is up.
         main.removeCallbacks(syncAwakeView);
-        main.postDelayed(syncAwakeView, 3 * 60 * 1000L + 500);
+        main.post(syncAwakeView);
+        main.postDelayed(syncAwakeView, AWAKE_MS + 500);
     }
+
+    /** How long the screen stays on after the last remote command; long enough for Claude to think between steps. */
+    static final long AWAKE_MS = 5 * 60 * 1000L;
 
     /** Adds or removes the keep-awake window to match the current state. Runs on the main thread. */
     private final Runnable syncAwakeView = new Runnable() {
