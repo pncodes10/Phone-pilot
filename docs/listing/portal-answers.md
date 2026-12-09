@@ -107,23 +107,25 @@ No analytics, telemetry, accounts or ads anywhere.
 
 Owner sends this from the submission's Review tab, only after deciding to appeal. Edit freely; keep it factual.
 
-> Phone Pilot was refused as "open-ended phone automation". Since that version it has become a scoped **app-testing
-> tool with access controlled on the device**, enforced by the Android app itself, not by prompts:
-> - Every app and every website starts **blocked**. The agent can read and act only in apps (and on sites) the user
->   switches on in the app's Permissions screen, typically just the app under test.
-> - Permissions change **only on the phone**, after the user reviews the changes and confirms with fingerprint,
->   face or screen lock. No tool can change them, and the agent can't read or control Phone Pilot's own screens.
-> - Installing apps and the notification shade / quick settings are **off by default**. Password and PIN fields,
->   Android Settings and uninstalling are **always blocked**.
-> - Pairing codes **expire after 24 hours**; relay traffic is end-to-end encrypted; the user starts each session and
->   sees every action with Pause and Stop.
-> - The skill tells Claude to treat a block as final, stay on the test task and hand sign-ins, messages and payments
->   to the person.
+> Phone Pilot is a **controlled testing tool for Android developers**, not a general phone agent. It lets Claude
+> drive the app a developer is building, on their own phone, to tap through flows, time screens, install debug
+> builds and replay test scripts, much like an Espresso or Appium run, but set up from a chat.
 >
-> So it is not a general agent for a phone: it is closer to an on-device test runner (like Appium/Espresso flows)
-> that the developer points at their own build. Security model:
-> https://pncodes10.github.io/Phone-pilot/security.html. The directory edition still contains only the skill; the
-> tools come from the open-source server, set up from GitHub.
+> Since the 0.19.0 submission, the Android app enforces its scope itself, whatever the agent or a prompt says:
+> - **Deny by default.** Every app and every website is blocked until the developer switches it on, normally just
+>   the app under test. Elsewhere every tap, keystroke and screen read is refused.
+> - **Changes only on the device.** Permissions change only on the phone, after the user reviews the changes and
+>   confirms with fingerprint, face or screen lock. No tool can change them, and the agent can't read or control
+>   Phone Pilot's own screens.
+> - **Always blocked:** password and PIN fields, Android Settings and uninstalling apps. Installing builds and the
+>   notification shade are off by default.
+> - **Short-lived, encrypted access.** Pairing codes expire after 24 hours, relay traffic is end-to-end encrypted,
+>   and the user starts every session and sees each action with Pause and Stop.
+> - **Agent guidance.** The skill tells Claude to treat a block as final, stay on the test, and hand sign-ins,
+>   messages and payments to the person.
+>
+> The directory edition contains only that skill. Security model:
+> https://pncodes10.github.io/Phone-pilot/security.html. We would be grateful for a human review.
 
 ## Example prompts (3+)
 1. "Open my app com.example.notes, add a note called 'Groceries', and tell me how long each screen takes to load."
