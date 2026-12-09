@@ -6,8 +6,9 @@ face. No API can do this. It only works by touching the screen, which is what Ph
 This is one demo for every platform (Reels, Shorts, X, LinkedIn, README GIF, long YouTube video). Each platform
 gets a different cut and different text. See `PROMOTION_PLAN.md` section G (G1 and G4) for where it is used.
 
-**Status: not recordable yet.** Today Phone Pilot cannot do this. Section 3 explains why and what has to be
-built first. The user decides whether to build it. Until it exists, do not publish any mock-up as if it were real.
+**Status: the `drag` tool and the Permissions > Home screen switch are now in the dev branch (app 0.25, not
+released, not yet tested on a phone).** Section 3 describes why they were needed. Do not record or publish until a
+real phone run works. Never publish a mock-up as if it were real.
 
 Contents: 1 Shapes · 2 Demo flow · 3 Technical feasibility · 4 Reset and backup · 5 Claims check
 

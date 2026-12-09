@@ -120,6 +120,7 @@ TOOL_HINTS = {
     "tap_element": ("Tap numbered item", "act", False),
     "long_press": ("Long press", "act", False),
     "swipe": ("Swipe", "act", False),
+    "drag": ("Drag and drop", "act", False),
     "scroll": ("Scroll", "act", False),
     "scroll_to": ("Scroll to item", "act", False),
     "press_button": ("Press system button", "act", False),

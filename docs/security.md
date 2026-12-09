@@ -30,7 +30,8 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 | Permission | Default | What it controls |
 |---|---|---|
 | **Apps** | Every app **off** | The agent can read and act only in apps you switch on. Elsewhere, every read and action is refused. Asking for an app that is off shows "Let the agent control <app>?" on the phone. |
-| **Actions** | On | Separate switches for tap, long press, swipe and scroll, typing, Back, Home, and Recents and other system buttons. |
+| **Actions** | On | Separate switches for tap, long press, swipe and scroll, drag (from app 0.25), typing, Back, Home, and Recents and other system buttons. |
+| **Home screen** (from app 0.25) | **Off** | Without it the home screen can be read but not acted on. With it, the agent may drag, swipe and scroll there (for example to move icons). Taps, long presses and typing on it stay refused, and drags that start or end in the top 12% of the screen are refused. It changes your real layout: use a test phone or a spare page. |
 | **Installing apps** | **Off** | Installing builds and Android's install and permission dialogs. |
 | **Allowed websites** | **None** | Only the domains or links you list can be opened, and pages in browsers are checked against the list. |
 | **Notifications and quick settings** | **Off** | The notification shade (which can show one-time codes), quick-settings tiles, the lock screen and the power menu. |

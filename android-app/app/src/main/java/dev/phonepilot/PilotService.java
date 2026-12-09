@@ -888,6 +888,57 @@ public class PilotService extends AccessibilityService {
         return ok.get();
     }
 
+    /**
+     * One touch that holds still, moves, then rests at the end before lifting (a drag-and-drop, e.g. moving a
+     * home-screen icon). Three chained strokes (willContinue / continueStroke); each is dispatched from the
+     * previous one's callback so the finger never lifts in between. Returns "Dragged ..." or "Drag failed: ...".
+     */
+    public String drag(final int x1, final int y1, final int x2, final int y2, int holdMs, int moveMs, int dropMs) {
+        final int hold = Math.min(5000, Math.max(300, holdMs)), move = Math.min(10000, Math.max(100, moveMs)),
+                drop = Math.min(3000, Math.max(50, dropMs));
+        Path ph = new Path();
+        ph.moveTo(x1, y1);
+        Path pm = new Path();
+        pm.moveTo(x1, y1);
+        pm.lineTo(x2, y2);
+        Path pd = new Path();
+        pd.moveTo(x2, y2);
+        final GestureDescription.StrokeDescription s1 = new GestureDescription.StrokeDescription(ph, 0, hold, true);
+        final GestureDescription.StrokeDescription s2 = s1.continueStroke(pm, 0, move, true);
+        final GestureDescription.StrokeDescription s3 = s2.continueStroke(pd, 0, drop, false);
+        final CountDownLatch done = new CountDownLatch(1);
+        final AtomicBoolean ok = new AtomicBoolean(false);
+        final String[] why = {""};
+        final GestureResultCallback last = new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription d) { ok.set(true); done.countDown(); }
+            @Override public void onCancelled(GestureDescription d) { why[0] = "the last part was cancelled."; done.countDown(); }
+        };
+        final GestureResultCallback second = new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription d) {
+                if (!dispatchGesture(new GestureDescription.Builder().addStroke(s3).build(), last, main)) {
+                    why[0] = "the phone would not accept the last part."; done.countDown();
+                }
+            }
+            @Override public void onCancelled(GestureDescription d) { why[0] = "the move was cancelled."; done.countDown(); }
+        };
+        final GestureResultCallback first = new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription d) {
+                if (!dispatchGesture(new GestureDescription.Builder().addStroke(s2).build(), second, main)) {
+                    why[0] = "the phone would not accept the move."; done.countDown();
+                }
+            }
+            @Override public void onCancelled(GestureDescription d) { why[0] = "the hold was cancelled (someone touched the screen?)."; done.countDown(); }
+        };
+        panel.passThrough(true);
+        try {
+            if (!dispatchGesture(new GestureDescription.Builder().addStroke(s1).build(), first, main))
+                return "Drag failed: the phone would not accept the gesture.";
+            try { done.await(hold + move + drop + 4000, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+        } finally { panel.passThrough(false); }
+        if (ok.get()) return "Dragged (" + x1 + "," + y1 + ") to (" + x2 + "," + y2 + ").";
+        return "Drag failed: " + (why[0].isEmpty() ? "it did not finish in time." : why[0]);
+    }
+
     /** A gesture that passes through Phone Pilot's own status strip and request card. */
     private boolean gesture(int x1, int y1, int x2, int y2, int ms) {
         panel.passThrough(true);

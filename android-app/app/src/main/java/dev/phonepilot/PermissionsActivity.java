@@ -69,7 +69,7 @@ public class PermissionsActivity extends Activity {
     private TextView appsCount, saveBtn;
     private LinearLayout siteList;
     private final List<Switch> actionSwitches = new ArrayList<>();
-    private Switch installSwitch, sysUiSwitch;
+    private Switch installSwitch, sysUiSwitch, homeSwitch;
     private String pendingAllow;            // from the Allow card: confirm as soon as the app list is loaded
     private boolean authenticating;
 
@@ -199,6 +199,18 @@ public class PermissionsActivity extends Activity {
         sysUiSwitch.setChecked(draft.systemUi);
         sysUiSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton c, boolean on) { draft.systemUi = on; changed(); }
+        });
+
+        // ---- Home screen
+        section(root, "Home screen");
+        homeSwitch = switchRow(root, "Home screen: let the agent rearrange icons",
+                "Lets the agent drag, swipe and scroll on the phone's home screen, for example to move icons. Taps and "
+                + "long presses on the home screen stay blocked, and drops near the top of the screen are refused. "
+                + "Rearranging changes your real layout: use a test phone or a spare page. Off: the home screen can only "
+                + "be read.");
+        homeSwitch.setChecked(draft.home);
+        homeSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton c, boolean on) { draft.home = on; changed(); }
         });
 
         // ---- 4. Allowed websites
@@ -405,6 +417,7 @@ public class PermissionsActivity extends Activity {
         if (!aOff.isEmpty()) out.add("Turn off: " + TextUtils.join(", ", aOff));
         if (draft.install != saved.install) out.add("Installing apps: " + (draft.install ? "on" : "off"));
         if (draft.systemUi != saved.systemUi) out.add("Notifications and quick settings: " + (draft.systemUi ? "on" : "off"));
+        if (draft.home != saved.home) out.add("Home screen: let the agent rearrange icons: " + (draft.home ? "on" : "off"));
         for (String s : draft.sites) if (!saved.sites.contains(s)) out.add("Allow website: " + s);
         for (String s : saved.sites) if (!draft.sites.contains(s)) out.add("Remove website: " + s);
         return out;

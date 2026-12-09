@@ -14,10 +14,13 @@ report them plainly, never to get around them.
 3. **Permissions, set only on the phone.** Changes need the user's fingerprint, face or screen lock, and no tool
    can change them:
    - **Apps:** every app starts off. In an app that is off, every action and every screen read is refused.
-   - **Actions:** tap, long press, swipe and scroll, type, Back, Home, Recents and other system buttons, each with
+   - **Actions:** tap, long press, swipe and scroll, drag, type, Back, Home, Recents and other system buttons, each with
      its own switch.
    - **Installing apps:** off by default.
    - **Allowed websites:** none by default. `open_url` and browser pages are checked against the list.
+   - **Home screen** (from app 0.25): off by default. Off, the home screen can be read but not acted on. On, you may
+     `drag`, swipe and scroll there, never tap, long-press or type, and never drag from or to the top 12% of the
+     screen (Remove / Uninstall). It rearranges the user's real layout: only do it when they asked for it.
    - **Notifications and quick settings:** off by default. Notifications can hold one-time codes.
 4. **Always blocked, and can't be switched on:**
    - typing into or reading password and PIN fields;

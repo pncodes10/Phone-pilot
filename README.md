@@ -90,7 +90,7 @@ Ask your agent things like:
 
 - **Read the screen:** a short numbered list of the useful items (`get_screen`), full text of an item (`get_text`),
   screenshots, and a labelled screenshot when an app draws its own UI.
-- **Act:** tap by number, text or position, long press, swipe, scroll to an item, type, system buttons, launch apps,
+- **Act:** tap by number, text or position, long press, swipe, drag, scroll to an item, type, system buttons, launch apps,
   open links. Each action returns the new screen once it settles.
 - **Wait smartly:** `wait_for` / `wait_gone` instead of fixed sleeps, with timings.
 - **Batch:** several steps in one round trip (`tap_text Edit + type_text x + tap_text Save`).
@@ -143,12 +143,17 @@ Ask your agent things like:
     refuse to open it. When the agent asks for an app that is off, the phone shows "Let the agent control <app>?"; **Allow**
     opens the same confirmation. Phone Pilot itself can never be turned on: the agent can't read or control any of its
     screens; only the cards it shows you are for you to answer. Android's Settings (with app info and accessibility
-    settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, not
-    tapped. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
-  - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Type text,
-    Back, Home, and Recents and other system buttons. All on by default.
+    settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, and
+    from app 0.25 rearranged if you turn on **Home screen** (below); it is never tapped. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
+  - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Drag (from
+    app 0.25), Type text, Back, Home, and Recents and other system buttons. All on by default.
   - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs
     are blocked.
+  - **Home screen (from app 0.25):** off by default. On, the agent may `drag`, swipe and scroll on the phone's home
+    screen, for example to move icons into a new layout. Taps, long presses and typing there stay refused, because a
+    tap would open an app that may be off, and a drag that starts or ends in the top 12% of the screen is refused
+    (launchers put Remove and Uninstall there). Off, the home screen can only be read. Rearranging changes your real
+    layout, so use a test phone or a spare home-screen page.
   - **Notifications and quick settings:** off by default. On, the agent may open the notification shade and read
     notifications (including one-time codes), use quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and
     airplane mode (turning on airplane mode cuts the agent off), and the lock screen and power menu. Off, reads and

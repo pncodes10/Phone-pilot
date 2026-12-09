@@ -37,6 +37,7 @@ Arguments are `key=value` pairs or JSON; a bare value fills the main parameter.
 | `get_text 4` / `get_text text="Compress 2026"` | **Full, uncut** text of one item (up to 200,000 chars). The first line of the output is a `<n> characters:` header: save with `$C get_text ... \| tail -n +2 > log.txt`. Only finds items currently on screen: scroll to them first. |
 | `scroll down` | Swipes inside the app's largest scrollable area, above the keyboard. |
 | `tap 540 1820`, `long_press 540 1820`, `swipe 100 1800 100 600` | Gestures in real pixels |
+| `drag 300 900 700 1200` / `drag x1=300 y1=900 x2=700 y2=1200 hold_ms=700 move_ms=600 drop_ms=200` | **One touch** (app 0.25+): hold still at the start, move, rest at the end, lift. For drag-and-drop: reorder a list, move a home-screen icon. On the home screen it works only when the user turned on Permissions > Home screen (then only drag, swipe and scroll; no taps), and a drag that starts or ends in the top 12% of the screen is refused. Drop on an empty cell: dropping on an icon makes a folder. |
 | `press_button back` (home, recents, notifications) | System buttons |
 | `launch_app com.example.notes` / `launch_app Settings` | Open an app; waits until it is in front |
 | `screenshot` (then Read the jpg whose path it prints; `--out file.jpg` to choose where) | Visual check. Without `--out` it goes to `phonepilot-screenshot.jpg` in the system temp folder, never into the project. `labels=true` draws the numbered boxes. Multiply image coords by the printed factor for taps. |

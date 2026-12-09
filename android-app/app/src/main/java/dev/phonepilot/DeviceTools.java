@@ -64,6 +64,14 @@ public final class DeviceTools {
                     observe(props("x1", "integer", "start x", "y1", "integer", "start y",
                           "x2", "integer", "end x", "y2", "integer", "end y",
                           "duration_ms", "integer", "Duration, default 300")), "x1", "y1", "x2", "y2"));
+            t.put(tool("drag", "Drag from (x1,y1) to (x2,y2) in one touch: press and hold still at the start, move, "
+                    + "rest at the end, then lift. For drag-and-drop (reorder a list, move a home-screen icon). "
+                    + "On the home screen it needs Permissions > Home screen on; drops near the top of the screen are refused.",
+                    observe(props("x1", "integer", "start x", "y1", "integer", "start y",
+                          "x2", "integer", "end x", "y2", "integer", "end y",
+                          "hold_ms", "integer", "Hold at the start before moving, default 700",
+                          "move_ms", "integer", "Time to move, default 600",
+                          "drop_ms", "integer", "Rest at the end before lifting, default 200")), "x1", "y1", "x2", "y2"));
             t.put(tool("scroll", "Scroll the screen. 'down' reveals content further down the page.",
                     observe(enumProp("direction", "down shows content further down the page", "up", "down", "left", "right")), "direction"));
             t.put(tool("type_text",
@@ -371,7 +379,7 @@ public final class DeviceTools {
     }
 
     private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
-            "tap_id", "tap_element", "tap_text", "tap", "long_press", "swipe", "scroll", "scroll_to", "type_text",
+            "tap_id", "tap_element", "tap_text", "tap", "long_press", "swipe", "drag", "scroll", "scroll_to", "type_text",
             "press_button"));
 
     /**
@@ -407,6 +415,7 @@ public final class DeviceTools {
             case "tap": return "Tapping at " + in.optInt("x") + "," + in.optInt("y");
             case "long_press": return "Long-pressing at " + in.optInt("x") + "," + in.optInt("y");
             case "swipe": return "Swiping";
+            case "drag": return "Dragging";
             case "scroll": return "Scrolling " + in.optString("direction", "");
             case "type_text": return "Typing \"" + text + "\"";
             case "press_button": return "Pressing " + in.optString("button", "");
@@ -478,6 +487,9 @@ public final class DeviceTools {
                 case "swipe":
                     return act(in, outcome(svc.swipe(in.getInt("x1"), in.getInt("y1"), in.getInt("x2"), in.getInt("y2"),
                             in.optInt("duration_ms", 300)), "Swiped"), true);
+                case "drag":
+                    return act(in, outcome(svc.drag(in.getInt("x1"), in.getInt("y1"), in.getInt("x2"), in.getInt("y2"),
+                            in.optInt("hold_ms", 700), in.optInt("move_ms", 600), in.optInt("drop_ms", 200)), "Dragged"), true);
                 case "scroll":
                     return act(in, outcome(svc.scroll(in.getString("direction")), "Swiped"), true);
                 case "type_text": {

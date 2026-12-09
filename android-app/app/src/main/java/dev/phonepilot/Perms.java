@@ -59,7 +59,7 @@ final class Perms {
     private Perms() { }
 
     static final String PREF_APPS = "allowedApps", PREF_ACTIONS_OFF = "actionsOff", PREF_INSTALL = "installApps",
-            PREF_SITES = "allowedSites", PREF_SYSUI = "systemInterface";
+            PREF_SITES = "allowedSites", PREF_SYSUI = "systemInterface", PREF_HOME = "homeScreen";
 
     static final String NOT_ALLOWED_APP = "Not an allowed app: ", ACTION_OFF = "Action turned off: ",
             INSTALL_OFF = "Installing apps is turned off: ", SITE_NOT_ALLOWED = "Website not allowed: ",
@@ -73,6 +73,7 @@ final class Perms {
             {"tap", "Tap", "tap, tap_id, tap_text, and closing popups in a batch (dismiss)"},
             {"long_press", "Long press", "long_press"},
             {"swipe", "Swipe and scroll", "swipe, scroll, scroll_to"},
+            {"drag", "Drag", "drag"},
             {"type", "Type text", "type_text"},
             {"back", "Back button", "press_button back"},
             {"home", "Home button", "press_button home"},
@@ -82,7 +83,7 @@ final class Perms {
 
     /** Commands that act on the app in front. */
     static final Set<String> ACTS = new HashSet<>(Arrays.asList(
-            "tap_id", "tap_element", "tap_text", "tap", "long_press", "swipe", "scroll", "scroll_to", "type_text",
+            "tap_id", "tap_element", "tap_text", "tap", "long_press", "swipe", "drag", "scroll", "scroll_to", "type_text",
             "press_button"));
     /** Commands that read the app in front. */
     static final Set<String> READS = new HashSet<>(Arrays.asList(
@@ -102,7 +103,7 @@ final class Perms {
 
     static final class Settings {
         final TreeSet<String> apps = new TreeSet<>(), actionsOff = new TreeSet<>(), sites = new TreeSet<>();
-        boolean install, systemUi;
+        boolean install, systemUi, home;
 
         Settings copy() {
             Settings s = new Settings();
@@ -111,12 +112,13 @@ final class Perms {
             s.sites.addAll(sites);
             s.install = install;
             s.systemUi = systemUi;
+            s.home = home;
             return s;
         }
 
         boolean same(Settings o) {
             return apps.equals(o.apps) && actionsOff.equals(o.actionsOff) && sites.equals(o.sites) && install == o.install
-                    && systemUi == o.systemUi;
+                    && systemUi == o.systemUi && home == o.home;
         }
     }
 
@@ -132,6 +134,7 @@ final class Perms {
         if (sites != null) s.sites.addAll(sites);
         s.install = p.getBoolean(PREF_INSTALL, false);
         s.systemUi = p.getBoolean(PREF_SYSUI, false);
+        s.home = p.getBoolean(PREF_HOME, false);
         s.apps.remove(c.getPackageName());          // Phone Pilot itself can never be controlled
         for (java.util.Iterator<String> it = s.apps.iterator(); it.hasNext(); )
             if (settingsApp(c, it.next())) it.remove();  // nor can Settings
@@ -144,9 +147,10 @@ final class Perms {
         prefs(c).edit().putStringSet(PREF_APPS, new TreeSet<>(s.apps))
                 .putStringSet(PREF_ACTIONS_OFF, new TreeSet<>(s.actionsOff))
                 .putStringSet(PREF_SITES, new TreeSet<>(s.sites))
-                .putBoolean(PREF_INSTALL, s.install).putBoolean(PREF_SYSUI, s.systemUi).apply();
+                .putBoolean(PREF_INSTALL, s.install).putBoolean(PREF_SYSUI, s.systemUi).putBoolean(PREF_HOME, s.home).apply();
         Log.add("Permissions saved: " + s.apps.size() + " app(s), " + s.sites.size() + " website(s), installing apps "
                 + (s.install ? "on" : "off") + ", notifications and quick settings " + (s.systemUi ? "on" : "off")
+                + ", home screen " + (s.home ? "on" : "off")
                 + (s.actionsOff.isEmpty() ? "" : ", actions off: " + s.actionsOff) + ".");
     }
 
@@ -171,6 +175,7 @@ final class Perms {
             case "tap": case "tap_id": case "tap_element": case "tap_text": return "tap";
             case "long_press": return "long_press";
             case "swipe": case "scroll": case "scroll_to": return "swipe";
+            case "drag": return "drag";
             case "type_text": return "type";
             case "press_button": {
                 String b = in.optString("button", "").trim().toLowerCase(Locale.US);
@@ -404,9 +409,21 @@ final class Perms {
             }
             if (launcher(svc, p)) {
                 if (!act) continue;
+                if (st.home && HOME_OK.contains(name)) {
+                    Refusal top = homeTopZone(svc, name, in);
+                    if (top != null) return top;
+                    continue;
+                }
+                if (st.home)
+                    return new Refusal(NOT_ALLOWED_APP + "on the home screen (" + AllowedLabel.of(svc, p) + ") Phone Pilot "
+                            + "only drags, swipes and scrolls (Permissions > Home screen). Taps, long presses and typing "
+                            + "stay refused because a tap would open an app that may be off. Nothing was done. Open an "
+                            + "enabled app with launch_app instead." + TAIL, "home screen: drag and swipe only", null);
                 return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can be read but not "
-                        + "tapped. Nothing was done. Open an enabled app with launch_app instead." + TAIL,
-                        "home screen is read-only", null);
+                        + "acted on while Home screen is off in Phone Pilot's permissions. Nothing was done. To let the "
+                        + "agent rearrange icons (drag, swipe and scroll only; taps stay refused), ask the user to turn on "
+                        + "Phone Pilot > Permissions > Home screen (from app 0.25). Otherwise open an enabled app with "
+                        + "launch_app instead." + TAIL, "home screen is read-only", null);
             }
             if (!st.apps.contains(p)) return appOff(svc, p, AllowedLabel.of(svc, p) + ", the app in front,");
             if (browser(svc, p)) {
@@ -414,6 +431,20 @@ final class Perms {
                 if (r != null) return r;
             }
         }
+        return null;
+    }
+
+    /** What Phone Pilot may do on the home screen when Permissions > Home screen is on. Never taps. */
+    private static final Set<String> HOME_OK = new HashSet<>(Arrays.asList("drag", "swipe", "scroll", "scroll_to"));
+
+    /** A drag that starts or ends in the top 12% of the screen is where launchers put Remove / Uninstall. */
+    private static Refusal homeTopZone(PilotService svc, String name, JSONObject in) {
+        if (!name.equals("drag")) return null;
+        int limit = (int) (svc.realMetrics().heightPixels * 0.12f);
+        if (in.optInt("y1", limit) < limit || in.optInt("y2", limit) < limit)
+            return new Refusal(ALWAYS + "on the home screen a drag may not start or end in the top 12% of the screen, "
+                    + "where launchers show Remove and Uninstall. Nothing was done. Drop the icon lower down." + TAIL,
+                    "home screen: no drops at the top", null);
         return null;
     }
 

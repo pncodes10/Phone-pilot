@@ -458,7 +458,8 @@ MAIN_PARAM = {
     "list_scripts": ("filter", True),
 }
 # Tools whose bare values fill several parameters in order: "tap 540 1820".
-POSITIONAL = {"tap": ("x", "y"), "long_press": ("x", "y"), "swipe": ("x1", "y1", "x2", "y2")}
+POSITIONAL = {"tap": ("x", "y"), "long_press": ("x", "y"), "swipe": ("x1", "y1", "x2", "y2"),
+              "drag": ("x1", "y1", "x2", "y2")}
 TEXT_KEYS = {"message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels",
              "name", "into", "description"}
 
@@ -714,6 +715,10 @@ def plan_step(step, app: str | None, default_timeout: float, base_dir: str = "")
         return label, [("press_button", _arg(value, "button"))]
     if kind == "scroll":
         return label, [("scroll", _arg(value or "down", "direction"))]
+    if kind == "drag":
+        if isinstance(value, list) and len(value) == 4:
+            return label, [("drag", dict(zip(("x1", "y1", "x2", "y2"), value)))]
+        return label, [("drag", _arg(value, "x1"))]
     if kind == "swipe":
         if isinstance(value, list) and len(value) == 4:
             return label, [("swipe", dict(zip(("x1", "y1", "x2", "y2"), value)))]
