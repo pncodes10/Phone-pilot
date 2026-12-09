@@ -385,6 +385,15 @@ Status as of 2026-12-07: app **0.18** released (versionCode 22). Plugin, PyPI pa
 - **Submitted 2026-12-09** (owner's go-ahead; owner ticked the compliance agreements): `main @ 8c07561`, path
   `directory-plugin`, auto-publish on. Status: "waiting for a security scan"; next step shows under Submissions.
   Once approved, the owner publishes the first version from the portal. Record the outcome here.
+- **Result 2026-12-09 (automatic check, ~15 min after submitting): "Needs changes", directory policy refused v0.19.0
+  @ 8c07561.** Two reasons:
+  1. *Open-ended website, desktop or phone automation:* "a general agent for websites, a desktop or a phone ... The
+     directory does not list this kind of product yet. Resubmitting will not change that." This is about what
+     Phone Pilot is, so no edit fixes it.
+  2. *Plugin text adds a server the plugin does not declare:* the skill tells Claude/the user to add the Phone
+     Pilot MCP server (local, so only Verified organizations may include it).
+  An appeal (one per version, human review) is open until 9 Jun 2027 from the submission's Review tab. Decision
+  pending with the owner; the full plugin stays installable from GitHub, PyPI and the MCP Registry either way.
   Best order: Pages on → 3.1/3.2 published (so `uvx` works) → screenshots → submit. Wait for the reply to the
   0.1 scope email first if it arrives in time.
 
@@ -500,3 +509,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-09: owner kept the skill name `phone-pilot-test`.
 - 2026-12-09: directory check: repo root blocked (Verified-only rules); directory edition `directory-plugin/` passes.
 - 2026-12-09: 4.3 submitted to the Claude Directory (directory edition, main @ 8c07561); waiting for the security scan.
+- 2026-12-09: directory refused the submission (phone automation not listed yet; undeclared server). App 0.22 released (screen dims, stays on during runs); tested on the phone: relay came back on by itself after the update, screen stayed on 2.5 min idle.
