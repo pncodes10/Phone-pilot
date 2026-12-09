@@ -29,3 +29,5 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Server imports on Python 3.9 (the oldest pyproject.toml allows)
         run: uv run --no-project --python 3.9 python -c "import phone_app_mcp, phonectl; print('ok')"
+      - name: Built-in AES-GCM matches the cryptography package
+        run: uv run --no-project --python 3.9 --with cryptography python scripts/check_aesgcm.py

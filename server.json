@@ -4,12 +4,12 @@
   "title": "Phone Pilot",
   "description": "Drive and test apps on an Android phone through the Phone Pilot app. No USB or ADB.",
   "repository": { "url": "https://github.com/pncodes10/Phone-pilot", "source": "github" },
-  "version": "0.19.0",
+  "version": "0.19.1",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "phone-pilot-mcp",
-      "version": "0.19.0",
+      "version": "0.19.1",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         { "name": "PHONE_PAIRING", "description": "Bridge address from the app, bridge:URL#TOKEN (or a phonepilot: relay code)", "isRequired": false, "isSecret": true },

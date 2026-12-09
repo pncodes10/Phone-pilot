@@ -34,8 +34,8 @@ When you install it, Claude Code asks for two optional settings: the **pairing c
 or bridge address (`bridge:http://PHONE-IP:8765#TOKEN`), kept in secure storage, and **apps to allow**
 (e.g. `com.example.app`; leave empty for any app). Change them later with `/plugin configure phone-pilot@phone-pilot`.
 You can also leave them empty and give the code to Claude when it asks (kept for that session only), or set
-`PHONE_PAIRING` / `PHONE_APP` in your environment. Relay mode needs
-`pip install cryptography`. In a cloud session (claude.ai/code), allow the relay host
+`PHONE_PAIRING` / `PHONE_APP` in your environment. Nothing else to install: it needs only Python 3.9+,
+which macOS and Linux already have. In a cloud session (claude.ai/code), allow the relay host
 `phonepilot-relay.ppilot-2702dc.workers.dev` once in the environment's network settings.
 
 **3. Other MCP clients** (Claude Desktop, Cursor, VS Code): the server is on PyPI as
@@ -83,7 +83,7 @@ Ask Claude things like:
 ## What it runs, sends and fetches
 
 - **On your computer:** `phone_app_mcp.py` (the MCP server) and `phonectl.py`, plain Python with no required
-  packages (`cryptography` for relay mode, `pyyaml` optional). They connect only to the pairing address you give.
+  packages (relay encryption is built in; `cryptography` and `pyyaml` are used if present). They connect only to the pairing address you give.
 - **On the phone:** the Phone Pilot app. It reads the screen only when a command asks for it.
 - **Network destinations:**
   - **Relay mode:** `phonepilot-relay.ppilot-2702dc.workers.dev`, a Cloudflare Worker run by the maintainer

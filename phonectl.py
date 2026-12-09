@@ -32,7 +32,7 @@ Test scripts (YAML):
 Each step prints PASS or FAIL with its time; a failing step saves a screenshot and the screen
 text next to the script. See README.md for every step type.
 
-Needs: Python 3.9+, `pip install cryptography` (relay mode only), PyYAML optional.
+Needs: Python 3.9+ and nothing else. `cryptography` (faster) and PyYAML are used if installed.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -50,10 +51,139 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-try:
+try:  # used when installed (faster); otherwise the built-in version below does the same job
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-except ImportError:  # only relay mode needs it; the Wi-Fi bridge does not
+except ImportError:
     AESGCM = None
+
+
+# --- AES-256-GCM in plain Python, so relay mode needs nothing installed -------------------------
+# Same algorithm and format as the phone (javax.crypto "AES/GCM/NoPadding", 12-byte nonce,
+# 16-byte tag). Checked against the cryptography package in scripts/check_aesgcm.py.
+
+def _aes_tables():
+    sbox = [0] * 256
+    p = q = 1
+    while True:  # standard S-box construction
+        p = p ^ ((p << 1) & 0xFF) ^ (0x1B if p & 0x80 else 0)
+        q ^= q << 1
+        q ^= q << 2
+        q ^= q << 4
+        q &= 0xFF
+        if q & 0x80:
+            q ^= 0x09
+        x = q ^ ((q << 1) | (q >> 7)) ^ ((q << 2) | (q >> 6)) ^ ((q << 3) | (q >> 5)) ^ ((q << 4) | (q >> 4))
+        sbox[p] = (x ^ 0x63) & 0xFF
+        if p == 1:
+            break
+    sbox[0] = 0x63
+    te = [[0] * 256 for _ in range(4)]
+    for i, s in enumerate(sbox):
+        s2 = ((s << 1) ^ (0x1B if s & 0x80 else 0)) & 0xFF
+        w = (s2 << 24) | (s << 16) | (s << 8) | (s2 ^ s)
+        for k in range(4):
+            te[k][i] = w
+            w = ((w >> 8) | (w << 24)) & 0xFFFFFFFF
+    return sbox, te
+
+
+_SBOX, _TE = None, None
+
+
+class _PyAESGCM:
+    def __init__(self, key: bytes):
+        global _SBOX, _TE
+        if _SBOX is None:
+            _SBOX, _TE = _aes_tables()
+        if len(key) != 32:
+            raise ValueError("AES-256 key must be 32 bytes")
+        sb = _SBOX
+        w = [int.from_bytes(key[i:i + 4], "big") for i in range(0, 32, 4)]
+        rcon = 1
+        for i in range(8, 60):
+            t = w[i - 1]
+            if i % 8 == 0:
+                t = ((t << 8) | (t >> 24)) & 0xFFFFFFFF
+                t = (sb[t >> 24] << 24) | (sb[(t >> 16) & 255] << 16) | (sb[(t >> 8) & 255] << 8) | sb[t & 255]
+                t ^= rcon << 24
+                rcon = ((rcon << 1) ^ (0x1B if rcon & 0x80 else 0)) & 0xFF
+            elif i % 8 == 4:
+                t = (sb[t >> 24] << 24) | (sb[(t >> 16) & 255] << 16) | (sb[(t >> 8) & 255] << 8) | sb[t & 255]
+            w.append(w[i - 8] ^ t)
+        self._rk = w
+        h = int.from_bytes(self._block(bytes(16)), "big")
+        # GHASH: multiplying by H is linear, so precompute H * (each byte value at each position).
+        v, bits, r = h, [], 0xE1 << 120
+        for _ in range(128):
+            bits.append(v)
+            v = (v >> 1) ^ r if v & 1 else v >> 1
+        self._mt = []
+        for j in range(16):
+            t = [0] * 256
+            for b in range(1, 256):
+                low = b & -b
+                t[b] = t[b ^ low] ^ bits[8 * j + 7 - (low.bit_length() - 1)]
+            self._mt.append(t)
+
+    def _block(self, blk: bytes) -> bytes:
+        rk, (t0, t1, t2, t3), sb = self._rk, _TE, _SBOX
+        s0 = int.from_bytes(blk[0:4], "big") ^ rk[0]
+        s1 = int.from_bytes(blk[4:8], "big") ^ rk[1]
+        s2 = int.from_bytes(blk[8:12], "big") ^ rk[2]
+        s3 = int.from_bytes(blk[12:16], "big") ^ rk[3]
+        for r in range(4, 56, 4):
+            s0, s1, s2, s3 = (
+                t0[s0 >> 24] ^ t1[(s1 >> 16) & 255] ^ t2[(s2 >> 8) & 255] ^ t3[s3 & 255] ^ rk[r],
+                t0[s1 >> 24] ^ t1[(s2 >> 16) & 255] ^ t2[(s3 >> 8) & 255] ^ t3[s0 & 255] ^ rk[r + 1],
+                t0[s2 >> 24] ^ t1[(s3 >> 16) & 255] ^ t2[(s0 >> 8) & 255] ^ t3[s1 & 255] ^ rk[r + 2],
+                t0[s3 >> 24] ^ t1[(s0 >> 16) & 255] ^ t2[(s1 >> 8) & 255] ^ t3[s2 & 255] ^ rk[r + 3])
+        out = bytearray(16)
+        for i, (a, b, c, d) in enumerate(((s0, s1, s2, s3), (s1, s2, s3, s0), (s2, s3, s0, s1), (s3, s0, s1, s2))):
+            out[4 * i:4 * i + 4] = (((sb[a >> 24] << 24) | (sb[(b >> 16) & 255] << 16) |
+                                     (sb[(c >> 8) & 255] << 8) | sb[d & 255]) ^ rk[56 + i]).to_bytes(4, "big")
+        return bytes(out)
+
+    def _ghash(self, aad: bytes, ct: bytes) -> int:
+        mt, y = self._mt, 0
+        for data in (aad, ct):
+            for i in range(0, len(data), 16):
+                x = y ^ int.from_bytes(data[i:i + 16].ljust(16, b"\0"), "big")
+                y = 0
+                for j in range(16):
+                    y ^= mt[j][(x >> (120 - 8 * j)) & 255]
+        x = y ^ ((len(aad) * 8) << 64 | len(ct) * 8)
+        y = 0
+        for j in range(16):
+            y ^= mt[j][(x >> (120 - 8 * j)) & 255]
+        return y
+
+    def _ctr(self, nonce: bytes, data: bytes) -> bytes:
+        n = len(data)
+        if not n:
+            return b""
+        stream = b"".join(self._block(nonce + (c + 2).to_bytes(4, "big")) for c in range((n + 15) // 16))[:n]
+        return (int.from_bytes(data, "big") ^ int.from_bytes(stream, "big")).to_bytes(n, "big")
+
+    def _tag(self, nonce: bytes, aad: bytes, ct: bytes) -> bytes:
+        s = int.from_bytes(self._block(nonce + b"\0\0\0\1"), "big") ^ self._ghash(aad, ct)
+        return s.to_bytes(16, "big")
+
+    def encrypt(self, nonce: bytes, data: bytes, aad) -> bytes:
+        if len(nonce) != 12:
+            raise ValueError("nonce must be 12 bytes")
+        ct = self._ctr(nonce, data)
+        return ct + self._tag(nonce, aad or b"", ct)
+
+    def decrypt(self, nonce: bytes, data: bytes, aad) -> bytes:
+        if len(nonce) != 12 or len(data) < 16:
+            raise ValueError("Message could not be decrypted (wrong pairing code?)")
+        ct, tag = data[:-16], data[-16:]
+        if not hmac.compare_digest(self._tag(nonce, aad or b"", ct), tag):
+            raise ValueError("Message could not be decrypted (wrong pairing code?)")
+        return self._ctr(nonce, ct)
+
+
+_ciphers: dict = {}
 
 
 def parse_pairing(text: str) -> tuple[str, bytes, str]:
@@ -76,9 +206,12 @@ def topic_id(key: bytes) -> str:
 
 
 def _aes(key: bytes):
-    if AESGCM is None:
-        raise SystemExit("Relay mode needs the cryptography package: pip install cryptography")
-    return AESGCM(key)
+    if AESGCM is not None:
+        return AESGCM(key)
+    c = _ciphers.get(key)
+    if c is None:
+        c = _ciphers[key] = _PyAESGCM(key)
+    return c
 
 
 def encrypt(key: bytes, data: bytes) -> str:

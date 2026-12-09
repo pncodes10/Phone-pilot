@@ -8,7 +8,7 @@ Part of the phone-pilot-test skill. `$C` is the phonectl command set up in SKILL
 2. On the phone the user must have Phone Pilot's accessibility service on and relay mode started (or, for the bridge, **Start Wi-Fi bridge** and `cloudflared` running in Termux).
 3. The cloud environment must allow the relay's host, `phonepilot-relay.ppilot-2702dc.workers.dev` (or `*.workers.dev`), under Allowed domains; for the bridge, `*.trycloudflare.com`. A proxy `403` on CONNECT, or "Could not reach the relay", means it doesn't; send the user to the environment settings.
 
-With `PHONE_PAIRING` set, the pairing argument can be left out. Needs Python 3.9+ and, for relay mode, `pip install cryptography`.
+With `PHONE_PAIRING` set, the pairing argument can be left out. Needs only Python 3.9+; nothing to pip install.
 
 Error meanings (relay): `503 phone not connected` = relay mode is off, or the phone is offline or asleep (retry once after about 20 s; if it still fails, ask the user to open Phone Pilot and tap **Start relay mode**, and wait for them); `429 relay busy` = more than 120 commands in a minute, wait 30 s; `504` = the phone didn't answer in time. (Bridge: `401` = wrong/changed token; `502 Bad Gateway` = tunnel up but the bridge is off or busy, wait 5-10 s and retry, then ask the user to restart the bridge.) A response starting `[The phone's screen is off.]` or `[The phone is on the lock screen.]` = ask the user to unlock; you cannot unlock it.
 

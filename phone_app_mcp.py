@@ -25,7 +25,7 @@ The tool list comes from the phone, so it always matches the app version. This s
 While the user has paused Phone Pilot from its status strip, calls wait for Resume instead of failing.
 
 It speaks MCP over stdio itself (newline-delimited JSON-RPC), so it needs nothing but Python 3.9+
-(and `cryptography` for relay mode).
+(relay encryption is built in; `cryptography` is used if installed).
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import phonectl  # noqa: E402
 
-__version__ = "0.19.0"
+__version__ = "0.19.1"
 PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 TIMEOUT = float(os.environ.get("PHONE_TIMEOUT", "90"))
 PAUSE_WAIT = float(os.environ.get("PHONE_PAUSE_WAIT", "600"))
