@@ -285,10 +285,14 @@ def call_tool(name: str, args: dict) -> dict:
                 and "in_app" not in args:
             args["in_app"] = guard
         res = phonectl.send_unpaused(pairing, name, args, TIMEOUT, PAUSE_WAIT)
-        if res.get("is_error") and phonectl.result_text(res).startswith("no answer from the phone"):
-            res["content"].append({"type": "text", "text": "Check that Phone Pilot's bridge (and the tunnel, if any) "
-                                   "is running; if the address or token changed, ask the user for the new one and "
-                                   "call set_pairing."})
+        if res.get("is_error") and phonectl.result_text(res).startswith(phonectl.EXPIRED_PREFIX):
+            res["content"].append({"type": "text", "text": "Tell the user the pairing code expired and ask for the new "
+                                   "one (Share in Phone Pilot); then call set_pairing with it. Don't guess a code."})
+        elif res.get("is_error") and phonectl.result_text(res).startswith("no answer from the phone"):
+            res["content"].append({"type": "text", "text": "Check that Phone Pilot's relay mode or bridge (and the "
+                                   "tunnel, if any) is running; if the address, token or pairing code changed or "
+                                   "expired, ask the user for the new one and call set_pairing. "
+                                   + phonectl.EXPIRED_HINT})
         return to_mcp(res, name)
     except SystemExit as e:
         return text_result(str(e) or "failed", True)
@@ -296,7 +300,8 @@ def call_tool(name: str, args: dict) -> dict:
         msg = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
         if isinstance(e, OSError) or "HTTP Error" in msg or "urlopen" in msg:
             msg = (f"Can't reach the phone ({e}). Check that Phone Pilot's bridge (and the tunnel, if any) is "
-                   "running; if the address or token changed, ask the user for the new one and call set_pairing.")
+                   "running; if the address or token changed or expired, ask the user for the new one and call "
+                   "set_pairing. " + phonectl.EXPIRED_HINT)
         return text_result(msg, True)
 
 

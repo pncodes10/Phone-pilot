@@ -37,6 +37,20 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="http" />
         </intent>
+        <!-- Permissions: recognise Android's settings apps (always blocked), whatever the manufacturer. -->
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+            <data android:scheme="package" />
+        </intent>
         <!-- Permissions: recognise install and permission dialogs (checked to be system apps). -->
         <package android:name="com.android.packageinstaller" />
         <package android:name="com.google.android.packageinstaller" />

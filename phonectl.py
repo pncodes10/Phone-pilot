@@ -286,7 +286,8 @@ def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
                         break
         except (TimeoutError, OSError):
             continue
-    raise SystemExit(f"No answer from the phone within {timeout:.0f}s. Is relay mode on and the phone online?")
+    raise SystemExit(f"No answer from the phone within {timeout:.0f}s. Is relay mode on and the phone online? "
+                     f"An expired or replaced pairing code is another possible cause. {EXPIRED_HINT}")
 
 
 def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
@@ -302,7 +303,10 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
             blob = r.read().decode().strip()
     except urllib.error.HTTPError as e:
         msg = e.read().decode(errors="replace")[:200]
-        hint = {503: " (In Phone Pilot: is relay mode on, and is the phone online and unlocked?)",
+        hint = {503: " (In Phone Pilot: is relay mode on, and is the phone online and unlocked? An expired or replaced "
+                     "pairing code is another possible cause: " + EXPIRED_HINT + ")",
+                504: " (The phone didn't answer in time. An expired or replaced pairing code is one possible cause: "
+                     + EXPIRED_HINT + ")",
                 429: " (Too many commands in the last minute; wait about 30 s.)",
                 403: " (Blocked before reaching the relay: check that this environment allows the relay's address.)"}.get(e.code, "")
         raise SystemExit(f"Relay answered {e.code}: {msg}{hint}")
@@ -324,8 +328,24 @@ def call_bridge(target: str, name: str, args: dict, timeout: float = 90) -> dict
     req = urllib.request.Request(url.rstrip("/") + "/call", method="POST",
                                  data=json.dumps({"name": name, "input": args}).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with _opener_for(url).open(req, timeout=timeout) as r:
-        return json.loads(r.read())
+    try:
+        with _opener_for(url).open(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise SystemExit(_bridge_error(e))
+
+
+def _bridge_error(e) -> str:
+    """The bridge's own error text; a 401 says whether the token expired or is wrong."""
+    try:
+        msg = json.loads(e.read().decode(errors="replace")).get("error", "")
+    except Exception:  # noqa: BLE001
+        msg = ""
+    if msg.startswith(EXPIRED_PREFIX):
+        return msg
+    if e.code == 401:
+        return f"Bridge answered 401: {msg or 'wrong token'}. {EXPIRED_HINT}"
+    return f"Bridge answered {e.code}: {msg}"
 
 
 def list_tools(pairing: str, timeout: float = 30) -> list:
@@ -333,9 +353,14 @@ def list_tools(pairing: str, timeout: float = 30) -> list:
     if pairing.strip().startswith("bridge:"):
         url, _, token = pairing.strip()[len("bridge:"):].rpartition("#")
         req = urllib.request.Request(url.rstrip("/") + "/tools", headers={"Authorization": f"Bearer {token}"})
-        with _opener_for(url).open(req, timeout=timeout) as r:
-            return json.loads(r.read())["tools"]
+        try:
+            with _opener_for(url).open(req, timeout=timeout) as r:
+                return json.loads(r.read())["tools"]
+        except urllib.error.HTTPError as e:
+            raise SystemExit(_bridge_error(e))
     res = transport(pairing)(pairing, "_tools", {}, timeout)
+    if res.get("is_error") and result_text(res).startswith(EXPIRED_PREFIX):
+        raise SystemExit(result_text(res))
     if res.get("is_error"):
         raise SystemExit("This Phone Pilot can't list its tools over the relay; update it to 0.14 or newer.")
     return json.loads(result_text(res))
@@ -709,6 +734,10 @@ def plan_step(step, app: str | None, default_timeout: float, base_dir: str = "")
 
 
 PAUSED_PREFIX = "Paused by the user on the phone"
+EXPIRED_PREFIX = "Pairing expired:"
+EXPIRED_HINT = ("Pairing codes expire 24 hours after they are made, and the user can replace one (New code, Forget this "
+                "computer): if the code is old, ask the user to tap Share in Phone Pilot for a new code (bridge: Copy under "
+                "Computer address) and give it to you, or update it with /plugin configure phone-pilot@phone-pilot.")
 
 
 def send_unpaused(pairing: str, tool: str, args: dict, timeout: float, max_wait: float = 3600) -> dict:

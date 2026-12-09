@@ -32,7 +32,6 @@ import android.widget.Toast;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
@@ -56,7 +55,8 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
 
-    private TextView heroStatus, heroTitle, heroSub, heroAction, codeLabel, codeValue, bridgeValue, allowedValue;
+    private TextView heroStatus, heroTitle, heroSub, heroAction, codeLabel, codeValue, bridgeValue, allowedValue,
+            codeExpiry, bridgeLabel;
     private View heroDot, bridgeCard;
     private LinearLayout updateCard;
     private TextView updateTitle, updateSub, updatePill;
@@ -69,8 +69,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("pilot", MODE_PRIVATE);
-        if (!prefs.contains("token")) prefs.edit().putString("token", newToken()).apply();
-        if (!prefs.contains("pairing")) prefs.edit().putString("pairing", RelayClient.newPairingCode()).apply();
+        Pairing.ensure(this);       // codes expire 24 h after they are made; older codes count as made now
         // Android 13+: needed for the "Claude needs you" notification (ring and vibrate).
         if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsAllowed())
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
@@ -183,18 +182,32 @@ public class MainActivity extends Activity {
         codeValue = text("", 17, TEXT, false);
         codeValue.setTypeface(Typeface.MONOSPACE);
         codeValue.setLetterSpacing(0.08f);
+        codeExpiry = text("", 12, MUTED, false);
         codeTexts.addView(codeLabel);
         codeTexts.addView(codeValue);
+        codeTexts.addView(codeExpiry);
         codeCard.addView(codeTexts, new LinearLayout.LayoutParams(0, -2, 1f));
         codeCard.addView(pill("Copy", new Runnable() { @Override public void run() {
+            boolean fresh = Pairing.renewRelayIfExpired(MainActivity.this);
             copy("Phone Pilot pairing", pairingText());
-            toast("Copied. Paste it into your Claude chat.");
+            toast(fresh ? "The old code had expired: copied a new one. Paste it into your Claude chat."
+                    : "Copied. Paste it into your Claude chat.");
+            refresh();
         } }));
         TextView sharePill = pill("Share", new Runnable() { @Override public void run() { sharePairing(); } });
         LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(-2, -2);
         spl.leftMargin = dp(8);
         codeCard.addView(sharePill, spl);
         root.addView(codeCard, margins(-1, 14));
+        TextView forget = text("Forget this computer", 13, RED, true);
+        forget.setPadding(dp(4), dp(8), dp(4), dp(4));
+        forget.setContentDescription("Forget this computer: the current pairing code and bridge token stop working");
+        forget.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            Pairing.forget(MainActivity.this);
+            toast("Forgotten. The old pairing code and bridge token no longer work. Tap Share to give Claude a new code.");
+            refresh();
+        } });
+        root.addView(forget, margins(-2, 2));
 
         // ---- bridge address (only while the bridge is on)
         LinearLayout bc = card();
@@ -202,14 +215,18 @@ public class MainActivity extends Activity {
         bt.setOrientation(LinearLayout.VERTICAL);
         TextView bl = text("COMPUTER ADDRESS", 11, MUTED, false);
         bl.setLetterSpacing(0.08f);
+        bridgeLabel = bl;
         bridgeValue = text("", 15, TEXT, false);
         bridgeValue.setTypeface(Typeface.MONOSPACE);
         bt.addView(bl);
         bt.addView(bridgeValue);
         bc.addView(bt, new LinearLayout.LayoutParams(0, -2, 1f));
         bc.addView(pill("Copy", new Runnable() { @Override public void run() {
+            boolean fresh = Pairing.renewTokenIfExpired(MainActivity.this);
             copy("Phone Pilot bridge", bridgeText());
-            toast("Copied PHONE_URL and PHONE_TOKEN.");
+            toast(fresh ? "The old token had expired: copied a new PHONE_URL and PHONE_TOKEN."
+                    : "Copied PHONE_URL and PHONE_TOKEN.");
+            refresh();
         } }));
         bridgeCard = bc;
         root.addView(bc, margins(-1, 10));
@@ -360,6 +377,11 @@ public class MainActivity extends Activity {
         agentTile.set(agent);
 
         codeValue.setText(shortCode());
+        long left = Pairing.relayLeftMs(this);
+        codeExpiry.setText(Pairing.expiresText(left, "Code"));
+        codeExpiry.setTextColor(left <= 0 ? RED : left < 60 * 60 * 1000L ? WARN : MUTED);
+        bridgeLabel.setText("COMPUTER ADDRESS · " + Pairing.expiresText(Pairing.tokenLeftMs(this), "token")
+                .toUpperCase(Locale.ROOT).replace("TAP SHARE", "TAP COPY"));
         bridgeCard.setVisibility(bridge ? View.VISIBLE : View.GONE);
         allowedValue.setText(Perms.summary(this));
         if (bridge) bridgeValue.setText(bridgeUrl());
@@ -422,21 +444,21 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.addView(button("Copy pairing code", false, new Runnable() { @Override public void run() {
             keep.run();
+            Pairing.renewRelayIfExpired(MainActivity.this);
             copy("Phone Pilot pairing", pairingText());
             toast("Copied. Paste it into your Claude chat.");
         } }), new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, -2, 1f);
         nl.leftMargin = dp(10);
         row.addView(button("New code", false, new Runnable() { @Override public void run() {
-            PilotService sv = PilotService.get();
-            if (sv != null) sv.relay.stop();
-            prefs.edit().putString("pairing", RelayClient.newPairingCode()).apply();
+            Pairing.newRelayCode(MainActivity.this);
             toast("New pairing code. The old one no longer works.");
             dismissSheet();
             refresh();
         } }), nl);
         box.addView(row, margins(-1, 16));
-        note(box, "A new code disconnects any chat using the old one.");
+        note(box, "A new code disconnects any chat using the old one. Codes expire 24 hours after they are made; "
+                + "Share or Copy then makes a new one.");
         box.addView(button(on ? "Stop relay mode" : "Start relay mode", true, new Runnable() { @Override public void run() {
             keep.run();
             dismissSheet();
@@ -460,6 +482,7 @@ public class MainActivity extends Activity {
             v.setPadding(dp(12), dp(10), dp(12), dp(10));
             box.addView(v, margins(-1, 14));
             box.addView(button("Copy address and token", false, new Runnable() { @Override public void run() {
+                Pairing.renewTokenIfExpired(MainActivity.this);
                 copy("Phone Pilot bridge", bridgeText());
                 toast("Copied PHONE_URL and PHONE_TOKEN.");
             } }), margins(-1, 10));
@@ -715,6 +738,8 @@ public class MainActivity extends Activity {
      * ("Software caused connection abort"), so ask once to be left out of it. The system shows its own Allow / Deny dialog.
      */
     private void sharePairing() {
+        if (Pairing.renewRelayIfExpired(this)) toast("The old code had expired: sharing a new one.");
+        refresh();
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_TEXT, "Phone Pilot pairing code (relay mode is on):\n" + pairingText());
@@ -946,14 +971,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, -2);
         lp.topMargin = dp(topDp);
         return lp;
-    }
-
-    private static String newToken() {
-        byte[] b = new byte[18];
-        new SecureRandom().nextBytes(b);
-        StringBuilder sb = new StringBuilder();
-        for (byte x : b) sb.append(String.format("%02x", x));
-        return sb.toString();
     }
 
     private static String ipAddress() {

@@ -92,7 +92,12 @@ public final class RemoteServer {
             catch (NumberFormatException ignored) { }
             String auth = headers.get("authorization");
             if (token == null || auth == null || !constantTimeEquals(auth, "Bearer " + token)) {
-                respond(s, 401, "{\"error\":\"missing or wrong token\"}");
+                respond(s, 401, "{\"error\":\"missing or wrong token (it may have expired and been replaced: ask the "
+                        + "user to tap Copy under Computer address in Phone Pilot for the new one)\"}");
+                return;
+            }
+            if (Pairing.tokenExpired(svc)) {      // 24 h after it was made (Pairing): no command runs
+                respond(s, 401, new JSONObject().put("error", Pairing.expiredMessage(true)).toString());
                 return;
             }
 

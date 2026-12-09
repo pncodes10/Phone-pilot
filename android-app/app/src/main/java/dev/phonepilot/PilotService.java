@@ -78,6 +78,7 @@ public class PilotService extends AccessibilityService {
         instance = this;
         panel.register();
         Log.add("Accessibility service connected.");
+        Pairing.ensure(this);        // codes from before expiry existed count as made now
         resumeAfterUpdate();
     }
 
@@ -374,6 +375,9 @@ public class PilotService extends AccessibilityService {
 
         String activePkg = "";
         int keyboardTop = -1;
+        // Permissions > Notifications and quick settings off: system UI windows (heads-up banners, the shade, system
+        // dialogs) are left out of the listing. Best effort: a screenshot image still shows whatever is on screen.
+        boolean hideSys = !Perms.load(this).systemUi;
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
         List<AccessibilityWindowInfo> sorted = new ArrayList<>(getWindows());
         // Draw order: higher layer is on top. List the top-most windows first.
@@ -395,6 +399,7 @@ public class PilotService extends AccessibilityService {
                 keyboardTop = wb.top;
                 continue;
             }
+            if (hideSys && pkg.equals("com.android.systemui")) continue;   // Permissions: system interface off
             if (!full && pkg.equals("com.android.systemui")) {
                 // Status and navigation bars are noise for app testing; keep the shade and system dialogs.
                 Rect wb = new Rect();
@@ -405,7 +410,7 @@ public class PilotService extends AccessibilityService {
         }
         if (roots.isEmpty()) {
             AccessibilityNodeInfo r = getRootInActiveWindow();
-            if (r != null) {
+            if (r != null && !(hideSys && "com.android.systemui".equals(String.valueOf(r.getPackageName())))) {
                 roots.add(r);
                 if (r.getPackageName() != null) activePkg = r.getPackageName().toString();
             }
@@ -708,14 +713,17 @@ public class PilotService extends AccessibilityService {
             }
         });
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        boolean hideSys = !Perms.load(this).systemUi;     // no tapping or waiting on notifications when it is off
         for (AccessibilityWindowInfo w : sorted) {
             if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             AccessibilityNodeInfo r = w.getRoot();
-            if (r != null) roots.add(r);
+            if (r == null) continue;
+            if (hideSys && r.getPackageName() != null && r.getPackageName().toString().equals("com.android.systemui")) continue;
+            roots.add(r);
         }
         if (roots.isEmpty()) {
             AccessibilityNodeInfo r = getRootInActiveWindow();
-            if (r != null) roots.add(r);
+            if (r != null && !(hideSys && "com.android.systemui".equals(String.valueOf(r.getPackageName())))) roots.add(r);
         }
         for (AccessibilityNodeInfo r : roots) find(r, 0, want, rid, exact, found);
         return found;

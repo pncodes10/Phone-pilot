@@ -41,6 +41,17 @@ import java.util.TreeSet;
  *    Not covered: pages shown in an app's own WebView (they count as that app), and pages reached by a redirect or a
  *    link until the next command reads the address bar again.
  *
+ * 5. Notifications and quick settings (system interface): off by default. Off: reads and actions are refused while
+ *    the notification shade, quick settings, the lock screen or a power/volume menu is showing (systemSurface, best
+ *    effort by system UI window, node ids and size), as are press_button notifications / quick_settings /
+ *    lock_screen and swipes that pull down from the top edge; system UI windows such as heads-up banners are left
+ *    out of screen listings and text searches (PilotService). The keyboard and the plain status bar stay judged by
+ *    the app behind them.
+ * Always blocked, whatever the settings: Android's Settings and accessibility settings apps (settingsApp: known
+ * packages, whatever answers the settings intents, and system apps named *.settings), including links and package:
+ * URIs that open them; and uninstalling: the installer's uninstall confirmation and taps on items labelled
+ * "Uninstall" (best effort, English). No tool can uninstall.
+ *
  * DeviceTools.runLocked asks check() before every command. Every refusal starts with a stable prefix (see the
  * constants below), says nothing was done and says what to ask the user.
  */
@@ -48,11 +59,12 @@ final class Perms {
     private Perms() { }
 
     static final String PREF_APPS = "allowedApps", PREF_ACTIONS_OFF = "actionsOff", PREF_INSTALL = "installApps",
-            PREF_SITES = "allowedSites";
+            PREF_SITES = "allowedSites", PREF_SYSUI = "systemInterface";
 
     static final String NOT_ALLOWED_APP = "Not an allowed app: ", ACTION_OFF = "Action turned off: ",
             INSTALL_OFF = "Installing apps is turned off: ", SITE_NOT_ALLOWED = "Website not allowed: ",
-            CHANGING = "Settings are being changed: ";
+            CHANGING = "Settings are being changed: ", SYSUI_OFF = "System interface turned off: ",
+            ALWAYS = "Always blocked: ";
     private static final String TAIL = " Tell the user in plain words what was blocked and wait for them; don't try "
             + "to get around it.";
 
@@ -90,7 +102,7 @@ final class Perms {
 
     static final class Settings {
         final TreeSet<String> apps = new TreeSet<>(), actionsOff = new TreeSet<>(), sites = new TreeSet<>();
-        boolean install;
+        boolean install, systemUi;
 
         Settings copy() {
             Settings s = new Settings();
@@ -98,11 +110,13 @@ final class Perms {
             s.actionsOff.addAll(actionsOff);
             s.sites.addAll(sites);
             s.install = install;
+            s.systemUi = systemUi;
             return s;
         }
 
         boolean same(Settings o) {
-            return apps.equals(o.apps) && actionsOff.equals(o.actionsOff) && sites.equals(o.sites) && install == o.install;
+            return apps.equals(o.apps) && actionsOff.equals(o.actionsOff) && sites.equals(o.sites) && install == o.install
+                    && systemUi == o.systemUi;
         }
     }
 
@@ -117,7 +131,10 @@ final class Perms {
         if (off != null) s.actionsOff.addAll(off);
         if (sites != null) s.sites.addAll(sites);
         s.install = p.getBoolean(PREF_INSTALL, false);
+        s.systemUi = p.getBoolean(PREF_SYSUI, false);
         s.apps.remove(c.getPackageName());          // Phone Pilot itself can never be controlled
+        for (java.util.Iterator<String> it = s.apps.iterator(); it.hasNext(); )
+            if (settingsApp(c, it.next())) it.remove();  // nor can Settings
         return s;
     }
 
@@ -127,9 +144,10 @@ final class Perms {
         prefs(c).edit().putStringSet(PREF_APPS, new TreeSet<>(s.apps))
                 .putStringSet(PREF_ACTIONS_OFF, new TreeSet<>(s.actionsOff))
                 .putStringSet(PREF_SITES, new TreeSet<>(s.sites))
-                .putBoolean(PREF_INSTALL, s.install).apply();
+                .putBoolean(PREF_INSTALL, s.install).putBoolean(PREF_SYSUI, s.systemUi).apply();
         Log.add("Permissions saved: " + s.apps.size() + " app(s), " + s.sites.size() + " website(s), installing apps "
-                + (s.install ? "on" : "off") + (s.actionsOff.isEmpty() ? "" : ", actions off: " + s.actionsOff) + ".");
+                + (s.install ? "on" : "off") + ", notifications and quick settings " + (s.systemUi ? "on" : "off")
+                + (s.actionsOff.isEmpty() ? "" : ", actions off: " + s.actionsOff) + ".");
     }
 
     /** One line for the main screen's Permissions card. */
@@ -228,6 +246,7 @@ final class Perms {
             String pkg = svc.appPackage(in.optString("app", ""));
             if (pkg == null) return null;                    // launch_app says no such app
             if (pkg.equals(svc.getPackageName())) return own(svc);
+            if (settingsApp(svc, pkg)) return settingsBlocked(svc, pkg);
             if (st.apps.contains(pkg)) return null;
             return appOff(svc, pkg, "launch_app would open " + AllowedLabel.of(svc, pkg) + ", which");
         }
@@ -240,6 +259,20 @@ final class Perms {
                     + "). Nothing was done. Ask the user to turn it on in Phone Pilot > Permissions > Actions, then try "
                     + "again." + TAIL, actionTitle(kind) + " is off", null);
         }
+        if (!st.systemUi && name.equals("press_button")) {
+            String b = in.optString("button", "").trim().toLowerCase(Locale.US);
+            if (b.equals("notifications") || b.equals("quick_settings") || b.equals("lock_screen"))
+                return sysUiOff("press_button " + b + " opens " + (b.equals("lock_screen") ? "the lock screen" :
+                        b.equals("notifications") ? "the notification shade" : "quick settings"));
+        }
+        if (!st.systemUi && name.equals("swipe")) {
+            android.util.DisplayMetrics dm = svc.realMetrics();
+            int y1 = in.optInt("y1", -1), y2 = in.optInt("y2", -1);
+            if (y1 >= 0 && y1 < dm.heightPixels * 0.06f && y2 - y1 > dm.heightPixels * 0.05f)
+                return sysUiOff("a swipe down from the top edge of the screen opens the notification shade");
+        }
+        Refusal un = uninstallTap(svc, name, in);
+        if (un != null) return un;
         if ("home".equals(kind)) return null;               // leaves whatever app is in front
         // While the screen changes the front window can briefly be another one; look again for up to 2 s.
         long until = SystemClock.uptimeMillis() + 2000;
@@ -279,7 +312,12 @@ final class Perms {
                 || scheme.equals("data") || scheme.equals("intent")))
             return new Refusal(SITE_NOT_ALLOWED + "open_url only opens http and https links to allowed websites, and "
                     + "links into enabled apps; \"" + url + "\" is neither. Nothing was done." + TAIL, "link refused", null);
+        if (scheme.equals("package") || url.toLowerCase(Locale.ROOT).contains("android.settings."))
+            return settingsBlocked(svc, "com.android.settings");
+        String h0 = defaultHandler(svc, url);
+        if (h0 != null && settingsApp(svc, h0)) return settingsBlocked(svc, h0);
         String pkg = urlPackage(svc, url, st.apps);
+        if (pkg != null && settingsApp(svc, pkg)) return settingsBlocked(svc, pkg);
         if (pkg == null) {
             String h = defaultHandler(svc, url);
             if (h != null && h.equals(svc.getPackageName())) return own(svc);
@@ -336,6 +374,12 @@ final class Perms {
 
     /** Why the screen may not be read (act=false) or acted on (act=true) now, or null when it may. */
     private static Refusal blocked(PilotService svc, Settings st, String name, JSONObject in, boolean act) {
+        String surface = systemSurface(svc);
+        if (surface != null) {
+            // The shade, quick settings, the lock screen or a power/volume menu covers the app behind it.
+            if (!st.systemUi) return sysUiOff(surface + " is showing");
+            return null;
+        }
         PilotService.Front f = svc.front();
         List<String> pkgs = new ArrayList<>();
         if (!f.active.isEmpty() && !neutral(f.active, f.activeType)) pkgs.add(f.active);
@@ -346,7 +390,12 @@ final class Perms {
                     + "the phone and open an enabled app, then try again." + TAIL, "app in front unknown", null);
         for (String p : pkgs) {
             if (p.equals(svc.getPackageName())) return own(svc);
+            if (settingsApp(svc, p)) return settingsBlocked(svc, p);
             if (systemDialog(svc, p)) {
+                if (act && uninstallDialog(svc, p))
+                    return new Refusal(ALWAYS + "the dialog in front is Android's uninstall confirmation, and Phone Pilot "
+                            + "never uninstalls apps. Nothing was done. If an app should be uninstalled, ask the user to "
+                            + "do it themselves." + TAIL, "uninstalling is always blocked", null);
                 if (st.install) continue;
                 return new Refusal(INSTALL_OFF + "the install or permission dialog in front (" + AllowedLabel.of(svc, p)
                         + ") can only be used by Phone Pilot when Installing apps is on. Nothing was done. Ask the user to "
@@ -396,6 +445,154 @@ final class Perms {
         for (ResolveInfo ri : pm.queryIntentActivities(home, 0))     // no default chosen yet
             if (pkg.equals(ri.activityInfo.packageName) && !pkg.equals("com.android.settings")) return true;
         return false;
+    }
+
+    // ------------------------------------------------------------------ always blocked: Settings, uninstalling
+
+    /** Android's settings and accessibility settings apps, also manufacturers' (they can never be switched on). */
+    private static final Set<String> SETTINGS_PKGS = new HashSet<>(Arrays.asList(
+            "com.android.settings", "com.android.settings.intelligence", "com.google.android.settings.intelligence",
+            "com.samsung.android.settings", "com.samsung.android.settings.intelligence", "com.samsung.accessibility",
+            "com.samsung.android.accessibility.talkback", "com.google.android.marvin.talkback",
+            "com.samsung.android.lool", "com.miui.securitycenter", "com.miui.settings", "com.oplus.settings",
+            "com.coloros.settings", "com.huawei.systemmanager", "com.android.tv.settings"));
+
+    private static Set<String> settingsHandlers;
+
+    /** Android's settings (or accessibility settings) on this phone, whatever the manufacturer calls it. */
+    static synchronized boolean settingsApp(Context c, String pkg) {
+        if (SETTINGS_PKGS.contains(pkg)) return true;
+        if (settingsHandlers == null) {
+            Set<String> h = new HashSet<>();
+            String[] actions = {android.provider.Settings.ACTION_SETTINGS, android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS};
+            for (String a : actions) {
+                try {
+                    Intent i = new Intent(a);
+                    if (a.equals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)) i.setData(Uri.parse("package:" + c.getPackageName()));
+                    for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(i, 0)) h.add(ri.activityInfo.packageName);
+                } catch (Exception ignored) { }
+            }
+            h.remove(c.getPackageName());
+            settingsHandlers = h;
+        }
+        if (settingsHandlers.contains(pkg)) return true;
+        // A system app named like a settings app (manufacturer variants).
+        if (pkg.endsWith(".settings")) {
+            try {
+                return (c.getPackageManager().getApplicationInfo(pkg, 0).flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
+    /**
+     * Best effort: the package installer also shows the uninstall confirmation. It is recognised by an "uninstall"
+     * word (English) or an id with "uninstall" in it on screen.
+     */
+    private static boolean uninstallDialog(PilotService svc, String pkg) {
+        try {
+            for (AccessibilityWindowInfo w : svc.getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null || !pkg.equals(r.getPackageName().toString())) continue;
+                if (mentions(r, 0, "uninstall")) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    private static boolean mentions(AccessibilityNodeInfo n, int depth, String word) {
+        if (n == null || depth > 30) return false;
+        String id = n.getViewIdResourceName();
+        if ((id != null && id.toLowerCase(Locale.ROOT).contains(word)) || has(n.getText(), word) || has(n.getContentDescription(), word))
+            return true;
+        for (int i = 0; i < n.getChildCount(); i++) if (mentions(n.getChild(i), depth + 1, word)) return true;
+        return false;
+    }
+
+    private static boolean has(CharSequence cs, String word) {
+        return cs != null && cs.toString().toLowerCase(Locale.ROOT).contains(word);
+    }
+
+    /** Best effort: refuse a tap on an item labelled "Uninstall" in any app (e.g. an app store's button). */
+    private static Refusal uninstallTap(PilotService svc, String name, JSONObject in) {
+        String label = "";
+        if (name.equals("tap_text")) label = in.optString("text", "") + " " + in.optString("res_id", "");
+        else if (name.equals("tap_id") || name.equals("tap_element") || name.equals("long_press")) {
+            AccessibilityNodeInfo n = svc.peekNode(in.optInt("id", in.optInt("index", -1)));
+            if (n != null) label = n.getText() + " " + n.getContentDescription() + " " + n.getViewIdResourceName();
+        }
+        if (!label.toLowerCase(Locale.ROOT).contains("uninstall")) return null;
+        return new Refusal(ALWAYS + "Phone Pilot never uninstalls apps, so it doesn't tap \"Uninstall\". Nothing was done. "
+                + "If an app should be uninstalled, ask the user to do it themselves." + TAIL,
+                "uninstalling is always blocked", null);
+    }
+
+    // ------------------------------------------------------------------ system interface (best effort)
+
+    private static final String[] QS_IDS = {"quick_settings_panel", "qs_frame", "quick_qs_panel", "qs_panel",
+            "quick_settings_container", "qs_detail"};
+    private static final String[] MENU_IDS = {"global_actions_view", "global_actions_grid", "global_actions_container",
+            "volume_dialog", "volume_dialog_container", "volume_row"};
+
+    /**
+     * What system interface covers the screen, or null: the lock screen, quick settings, the notification shade, or a
+     * power or volume menu (by system UI window, node ids and size). A heads-up banner or the status and navigation
+     * bars don't count: they stay judged by the app behind them (and are left out of screen reads while the switch is
+     * off; see PilotService.readScreen).
+     */
+    static String systemSurface(PilotService svc) {
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) svc.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) return "the lock screen";
+            int h = svc.realMetrics().heightPixels;
+            for (AccessibilityWindowInfo w : svc.getWindows()) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                        || w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null || !r.getPackageName().toString().equals("com.android.systemui")) continue;
+                CharSequence title = w.getTitle();
+                String t = title == null ? "" : title.toString().toLowerCase(Locale.ROOT);
+                if (t.contains("volume") || t.contains("power") || t.contains("global actions") || visibleId(r, MENU_IDS, 0) != null)
+                    return "a power or volume menu";
+                if (visibleId(r, QS_IDS, 0) != null) return "quick settings";
+                AccessibilityNodeInfo stack = visibleId(r, new String[]{"notification_stack_scroller", "notification_panel"}, 0);
+                if (stack != null) {
+                    android.graphics.Rect b = new android.graphics.Rect();
+                    stack.getBoundsInScreen(b);
+                    if (b.height() >= h * 0.35f) return "the notification shade";
+                }
+                android.graphics.Rect wb = new android.graphics.Rect();
+                w.getBoundsInScreen(wb);
+                if (wb.height() < h * 0.15f) continue;              // status or navigation bar
+                android.graphics.Rect content = new android.graphics.Rect();
+                contentBounds(r, 0, content);
+                if (content.height() >= h * 0.5f) return "a system screen (the notification shade, quick settings or a system menu)";
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private static AccessibilityNodeInfo visibleId(AccessibilityNodeInfo n, String[] ids, int depth) {
+        if (n == null || depth > 25) return null;
+        String id = n.getViewIdResourceName();
+        if (id != null && n.isVisibleToUser()) for (String i : ids) if (id.endsWith("/" + i)) return n;
+        for (int k = 0; k < n.getChildCount(); k++) {
+            AccessibilityNodeInfo f = visibleId(n.getChild(k), ids, depth + 1);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    /** The area covered by visible items with text (a heads-up banner covers little; the shade, most of the screen). */
+    private static void contentBounds(AccessibilityNodeInfo n, int depth, android.graphics.Rect out) {
+        if (n == null || depth > 25 || !n.isVisibleToUser()) return;
+        if ((n.getText() != null && n.getText().length() > 0) || (n.getContentDescription() != null && n.getContentDescription().length() > 0)) {
+            android.graphics.Rect b = new android.graphics.Rect();
+            n.getBoundsInScreen(b);
+            if (out.isEmpty()) out.set(b); else out.union(b);
+        }
+        for (int k = 0; k < n.getChildCount(); k++) contentBounds(n.getChild(k), depth + 1, out);
     }
 
     // ------------------------------------------------------------------ browsers (best effort)
@@ -517,6 +714,20 @@ final class Perms {
     }
 
     // ------------------------------------------------------------------ messages
+
+    private static Refusal sysUiOff(String what) {
+        return new Refusal(SYSUI_OFF + what + ", and Notifications and quick settings is off in Phone Pilot's "
+                + "permissions. Nothing was done. Ask the user to close it (or turn on Phone Pilot > Permissions > "
+                + "Notifications and quick settings, if they want you to use it), then try again." + TAIL,
+                "notifications and quick settings are off", null);
+    }
+
+    private static Refusal settingsBlocked(PilotService svc, String pkg) {
+        return new Refusal(ALWAYS + AllowedLabel.of(svc, pkg) + " is Android's settings, which Phone Pilot can never "
+                + "open, read or control (that includes app info, accessibility and uninstall screens). Nothing was "
+                + "done. If a setting must change, ask the user to change it themselves." + TAIL,
+                "Settings is always blocked", null);
+    }
 
     private static Refusal own(PilotService svc) {
         return new Refusal(NOT_ALLOWED_APP + "Phone Pilot's own screens (" + svc.getPackageName() + ") can never be read "

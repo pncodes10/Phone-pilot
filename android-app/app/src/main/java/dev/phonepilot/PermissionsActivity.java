@@ -69,7 +69,7 @@ public class PermissionsActivity extends Activity {
     private TextView appsCount, saveBtn;
     private LinearLayout siteList;
     private final List<Switch> actionSwitches = new ArrayList<>();
-    private Switch installSwitch;
+    private Switch installSwitch, sysUiSwitch;
     private String pendingAllow;            // from the Allow card: confirm as soon as the app list is loaded
     private boolean authenticating;
 
@@ -133,7 +133,7 @@ public class PermissionsActivity extends Activity {
         // ---- 1. Apps
         section(root, "Apps");
         note(root, "Every app is off until you turn it on. Claude can only read and act in apps that are on. "
-                + "Phone Pilot itself can never be controlled.");
+                + "Phone Pilot itself and Android's Settings can never be controlled, so they are not listed.");
         appsCount = text("", 13, ACCENT, true);
         appsCount.setPadding(0, dp(8), 0, 0);
         root.addView(appsCount);
@@ -190,6 +190,17 @@ public class PermissionsActivity extends Activity {
             @Override public void onCheckedChanged(android.widget.CompoundButton c, boolean on) { draft.install = on; changed(); }
         });
 
+        // ---- Notifications and quick settings (system interface)
+        section(root, "Notifications and quick settings");
+        sysUiSwitch = switchRow(root, "Notifications and quick settings",
+                "Lets Claude open the notification shade and read notifications (including one-time codes), use "
+                + "quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and airplane mode (turning on airplane mode "
+                + "cuts Claude off), and the lock screen and power menu. Leave off unless you are testing notifications.");
+        sysUiSwitch.setChecked(draft.systemUi);
+        sysUiSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton c, boolean on) { draft.systemUi = on; changed(); }
+        });
+
         // ---- 4. Allowed websites
         section(root, "Allowed websites");
         note(root, "Claude may only open these. None until you add one. A domain (example.com) also covers its "
@@ -229,6 +240,8 @@ public class PermissionsActivity extends Activity {
                 "Phone Pilot never types into password or PIN fields, whoever asks.",
                 "Password fields are never read out: screen reads show •••• and get_text refuses them.",
                 "Claude can't read or control Phone Pilot's own screens, including this one.",
+                "Claude can't open, read or control Android's Settings (including app info and accessibility settings).",
+                "Claude can never uninstall apps: uninstall confirmations and Uninstall buttons are refused.",
                 "These settings change only here, after your fingerprint, face or screen lock. No command can change them.",
                 "Nothing is read or done while you are confirming a change here.",
                 "When an app is installed, Play Protect warnings are always left to you.",
@@ -306,6 +319,7 @@ public class PermissionsActivity extends Activity {
             for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
                 String pkg = ri.activityInfo.packageName;
                 if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;    // Phone Pilot itself: never
+                if (Perms.settingsApp(PermissionsActivity.this, pkg)) continue;  // Settings: always blocked
                 CharSequence l = ri.activityInfo.applicationInfo.loadLabel(pm);
                 rows.add(new AppRow(pkg, l == null ? pkg : l.toString()));
             }
@@ -390,6 +404,7 @@ public class PermissionsActivity extends Activity {
         if (!aOn.isEmpty()) out.add("Turn on: " + TextUtils.join(", ", aOn));
         if (!aOff.isEmpty()) out.add("Turn off: " + TextUtils.join(", ", aOff));
         if (draft.install != saved.install) out.add("Installing apps: " + (draft.install ? "on" : "off"));
+        if (draft.systemUi != saved.systemUi) out.add("Notifications and quick settings: " + (draft.systemUi ? "on" : "off"));
         for (String s : draft.sites) if (!saved.sites.contains(s)) out.add("Allow website: " + s);
         for (String s : saved.sites) if (!draft.sites.contains(s)) out.add("Remove website: " + s);
         return out;

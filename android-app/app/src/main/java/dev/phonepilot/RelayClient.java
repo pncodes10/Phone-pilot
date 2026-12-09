@@ -185,6 +185,12 @@ public final class RelayClient {
             String name = cmd.getString("name");
             JSONObject input = cmd.optJSONObject("input");
             if (input == null) input = new JSONObject();
+            // Pairing codes expire after 24 h (Pairing): answer, with the old key, that it has, and run nothing.
+            String current = svc.getSharedPreferences("pilot", android.content.Context.MODE_PRIVATE).getString("pairing", "");
+            if (Pairing.relayExpired(svc) || !hex(key).equalsIgnoreCase(current)) {
+                Log.add("Refused " + name + ": the pairing code has expired.");
+                return answer(reqId, null, Pairing.expiredMessage(false), true);
+            }
             if ("_tools".equals(name)) {   // tool definitions, for MCP servers using relay mode
                 return answer(reqId, new DeviceTools.Result(DeviceTools.definitions().toString(), null, false), null, false);
             }

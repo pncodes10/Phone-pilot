@@ -102,6 +102,15 @@ Ask Claude things like:
 
 - You start every session on the phone (relay mode or the bridge is off until you turn it on; from 0.20 an app
   update turns it back on only if it was on before), and **Stop** on the phone ends it at any time. **Pause** holds new commands until you resume.
+- **Pairing codes expire 24 hours after they are made** (the relay pairing code and the bridge token each; codes
+  from before this change count as made when the updated app first runs). After that the phone runs nothing for the
+  old code: over the relay it answers `Pairing expired: ...` (encrypted with the old code), and the bridge answers
+  401 with the same text. The main screen shows "Code expires in 5 h"; **Share** or **Copy** makes a new code once
+  the old one has expired. **Forget this computer** (under the pairing code) replaces both the code and the token at
+  once and stops any running script; afterwards **Share** gives Claude the new code. After a new code, update the
+  plugin with `/plugin configure phone-pilot@phone-pilot`. If the phone has switched to a new code, the old code
+  gets no answer at all, so `phonectl` and the MCP server mention an expired or replaced code when the phone doesn't
+  answer.
 - **Permissions (enforced on the phone):** Phone Pilot > **Permissions** sets what Claude may do. Changes are a draft
   until you tap **Save**, check the list of changes and confirm with your fingerprint, face, PIN, pattern or password
   (Android's BiometricPrompt); without a screen lock they can't be changed. No command can change them, and nothing
@@ -111,12 +120,21 @@ Ask Claude things like:
     `get_text`, `wait_for`, `wait_gone`), and the screen an action returns is left out; `launch_app` and `open_url`
     refuse to open it. When Claude asks for an app that is off, the phone shows "Let Claude control <app>?"; **Allow**
     opens the same confirmation. Phone Pilot itself can never be turned on: Claude can't read or control any of its
-    screens; only the cards it shows you are for you to answer. The home screen can be read, not tapped. The status
-    bar, notification shade, keyboard and Android's own dialogs count as the app behind them.
+    screens; only the cards it shows you are for you to answer. Android's Settings (with app info and accessibility
+    settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, not
+    tapped. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
   - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Type text,
     Back, Home, and Recents and other system buttons. All on by default.
   - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs
     are blocked.
+  - **Notifications and quick settings:** off by default. On, Claude may open the notification shade and read
+    notifications (including one-time codes), use quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and
+    airplane mode (turning on airplane mode cuts Claude off), and the lock screen and power menu. Off, reads and
+    actions are refused while the shade, quick settings, the lock screen or a power or volume menu is showing, as are
+    `press_button notifications`, `quick_settings` and `lock_screen` and swipes that pull down from the top edge, and
+    system UI windows such as heads-up notification banners are left out of screen listings and text searches. This
+    is best effort: those screens are recognised by the system UI's windows, ids and size, which differ between
+    phones, and a screenshot image still shows whatever is on screen.
   - **Allowed websites:** none by default. Add a domain (`example.com`, which covers its subdomains) or a link
     prefix (`https://example.com/app/`). `open_url` only opens http and https links on the list. In browsers
     (Chrome, Samsung Internet, Firefox, Edge and other apps that open web links) Phone Pilot reads the address bar
@@ -126,11 +144,14 @@ Ask Claude things like:
     bar is hidden the last address it showed is used; and a browser that shows only the site name is checked by site,
     so a link prefix there counts for the whole site.
   - **Always blocked**, listed on the same screen: no typing into password or PIN fields, password fields never read
-    out (screen reads show `••••`, `get_text` refuses them), no control of Phone Pilot itself, Play Protect warnings
-    left to you, and popup closing that never taps allow, pay, install, delete, send, accept or sign-in buttons.
+    out (screen reads show `••••`, `get_text` refuses them), no control of Phone Pilot itself or of Android's
+    Settings (including links and `package:` addresses that open it), no uninstalling (no tool uninstalls; the
+    uninstall confirmation and items labelled "Uninstall" are refused, best effort, by English wording), Play Protect
+    warnings left to you, and popup closing that never taps allow, pay, install, delete, send, accept or sign-in
+    buttons.
   - Refusals start with `Not an allowed app:`, `Action turned off:`, `Installing apps is turned off:`,
-    `Website not allowed:` or `Settings are being changed:`, say what to ask you, show on the status strip as
-    "Blocked: ..." and go in the activity log.
+    `Website not allowed:`, `System interface turned off:`, `Always blocked:` or `Settings are being changed:`, say
+    what to ask you, show on the status strip as "Blocked: ..." and go in the activity log.
 - **App guard on the computer:** set `PHONE_APP=com.example.app` (comma-separated for several) and taps, typing and
   gestures are also refused whenever another app is in front. It only narrows the phone's Permissions further for
   one session; a client can leave it out, so Permissions on the phone is the guard that always applies.
