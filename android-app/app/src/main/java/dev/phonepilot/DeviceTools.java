@@ -69,7 +69,7 @@ public final class DeviceTools {
                     + "On the home screen it needs Permissions > Home screen on; drops near the top of the screen are refused.",
                     observe(props("x1", "integer", "start x", "y1", "integer", "start y",
                           "x2", "integer", "end x", "y2", "integer", "end y",
-                          "hold_ms", "integer", "Hold at the start before moving, default 700",
+                          "hold_ms", "integer", "Hold at the start before moving, default 700, up to 10000",
                           "move_ms", "integer", "Time to move, default 600",
                           "drop_ms", "integer", "Rest at the end before lifting, default 200")), "x1", "y1", "x2", "y2"));
             t.put(tool("scroll", "Scroll the screen. 'down' reveals content further down the page.",

@@ -18,6 +18,7 @@ import android.hardware.HardwareBuffer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -889,54 +890,58 @@ public class PilotService extends AccessibilityService {
     }
 
     /**
-     * One touch that holds still, moves, then rests at the end before lifting (a drag-and-drop, e.g. moving a
-     * home-screen icon). Three chained strokes (willContinue / continueStroke); each is dispatched from the
-     * previous one's callback so the finger never lifts in between. Returns "Dragged ..." or "Drag failed: ...".
+     * One touch that holds at the start, moves, then rests at the end before lifting (a drag-and-drop, e.g. moving
+     * a home-screen icon). It is a single stroke, like long_press: chained strokes (willContinue) end the hold
+     * at once on some phones. Android spreads a stroke's time over its path length, so the hold and the rest are
+     * drawn as tiny back-and-forth wiggles (a few pixels, well inside the touch slop) whose length matches their
+     * share of the time; to the app it is a finger resting in place. Returns "Dragged ..." or "Drag failed: ...",
+     * with the time the gesture really took on the phone.
      */
     public String drag(final int x1, final int y1, final int x2, final int y2, int holdMs, int moveMs, int dropMs) {
-        final int hold = Math.min(5000, Math.max(300, holdMs)), move = Math.min(10000, Math.max(100, moveMs)),
+        final int hold = Math.min(10000, Math.max(300, holdMs)), move = Math.min(10000, Math.max(100, moveMs)),
                 drop = Math.min(3000, Math.max(50, dropMs));
-        Path ph = new Path();
-        ph.moveTo(x1, y1);
-        Path pm = new Path();
-        pm.moveTo(x1, y1);
-        pm.lineTo(x2, y2);
-        Path pd = new Path();
-        pd.moveTo(x2, y2);
-        final GestureDescription.StrokeDescription s1 = new GestureDescription.StrokeDescription(ph, 0, hold, true);
-        final GestureDescription.StrokeDescription s2 = s1.continueStroke(pm, 0, move, true);
-        final GestureDescription.StrokeDescription s3 = s2.continueStroke(pd, 0, drop, false);
+        final int total = hold + move + drop;
+        double dist = Math.hypot(x2 - x1, y2 - y1);
+        // Path length per millisecond. A real move sets it; a hold in place uses a slow, fixed pace.
+        double speed = dist >= 1 ? dist / move : 0.05;
+        double holdLen = speed * hold, dropLen = speed * drop;
+        // Wiggle size: 2 px, larger (up to 6 px) only to keep the path under ~20000 segments.
+        double amp = Math.min(6, Math.max(2, (holdLen + dropLen) / 40000.0));
+        Path p = new Path();
+        p.moveTo(x1, y1);
+        wiggle(p, x1, y1, holdLen, amp);
+        if (dist >= 1) p.lineTo(x2, y2);
+        wiggle(p, x2, y2, dropLen, amp);
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicBoolean ok = new AtomicBoolean(false);
-        final String[] why = {""};
-        final GestureResultCallback last = new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription d) { ok.set(true); done.countDown(); }
-            @Override public void onCancelled(GestureDescription d) { why[0] = "the last part was cancelled."; done.countDown(); }
-        };
-        final GestureResultCallback second = new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription d) {
-                if (!dispatchGesture(new GestureDescription.Builder().addStroke(s3).build(), last, main)) {
-                    why[0] = "the phone would not accept the last part."; done.countDown();
-                }
-            }
-            @Override public void onCancelled(GestureDescription d) { why[0] = "the move was cancelled."; done.countDown(); }
-        };
-        final GestureResultCallback first = new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription d) {
-                if (!dispatchGesture(new GestureDescription.Builder().addStroke(s2).build(), second, main)) {
-                    why[0] = "the phone would not accept the move."; done.countDown();
-                }
-            }
-            @Override public void onCancelled(GestureDescription d) { why[0] = "the hold was cancelled (someone touched the screen?)."; done.countDown(); }
-        };
+        GestureDescription g;
+        try {
+            g = new GestureDescription.Builder()
+                    .addStroke(new GestureDescription.StrokeDescription(p, 0, total)).build();
+        } catch (IllegalArgumentException e) {
+            return "Drag failed: the phone would not accept the gesture (" + e.getMessage() + ").";
+        }
+        long t0 = SystemClock.uptimeMillis();
         panel.passThrough(true);
         try {
-            if (!dispatchGesture(new GestureDescription.Builder().addStroke(s1).build(), first, main))
-                return "Drag failed: the phone would not accept the gesture.";
-            try { done.await(hold + move + drop + 4000, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+            if (!dispatchGesture(g, new GestureResultCallback() {
+                @Override public void onCompleted(GestureDescription d) { ok.set(true); done.countDown(); }
+                @Override public void onCancelled(GestureDescription d) { done.countDown(); }
+            }, main)) return "Drag failed: the phone would not accept the gesture.";
+            try { done.await(total + 4000, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
         } finally { panel.passThrough(false); }
-        if (ok.get()) return "Dragged (" + x1 + "," + y1 + ") to (" + x2 + "," + y2 + ").";
-        return "Drag failed: " + (why[0].isEmpty() ? "it did not finish in time." : why[0]);
+        long took = SystemClock.uptimeMillis() - t0;
+        String timing = " Asked: hold " + hold + " ms, move " + move + " ms, rest " + drop + " ms; the touch lasted "
+                + took + " ms on the phone.";
+        if (ok.get()) return "Dragged (" + x1 + "," + y1 + ") to (" + x2 + "," + y2 + ")." + timing;
+        return "Drag failed: " + (took >= total + 3900 ? "it did not finish in time." : "it was cancelled (someone touched the screen?).") + timing;
+    }
+
+    /** Adds back-and-forth segments around (x, y) with the given total length: a finger resting in place. */
+    private static void wiggle(Path p, int x, int y, double len, double amp) {
+        int n = (int) Math.round(len / amp);
+        for (int i = 0; i < n; i++) p.lineTo((float) (i % 2 == 0 ? x + amp : x), y);
+        p.lineTo(x, y);
     }
 
     /** A gesture that passes through Phone Pilot's own status strip and request card. */
