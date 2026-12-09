@@ -304,6 +304,34 @@ public class PilotService extends AccessibilityService {
         return "";
     }
 
+    /** Who is on screen, for Allowed apps: the active window, and the visible app windows (top first). */
+    static final class Front {
+        String active = "";             // package of the active window ("" while switching)
+        int activeType;                 // its AccessibilityWindowInfo type
+        final List<String> apps = new ArrayList<>();   // packages of the visible application windows
+    }
+
+    Front front() {
+        Front f = new Front();
+        try {
+            List<AccessibilityWindowInfo> sorted = new ArrayList<>(getWindows());
+            Collections.sort(sorted, new Comparator<AccessibilityWindowInfo>() {
+                @Override public int compare(AccessibilityWindowInfo a, AccessibilityWindowInfo b) {
+                    return b.getLayer() - a.getLayer();
+                }
+            });
+            for (AccessibilityWindowInfo w : sorted) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                String pkg = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
+                if (pkg.isEmpty()) continue;
+                if (w.isActive()) { f.active = pkg; f.activeType = w.getType(); }
+                if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && !f.apps.contains(pkg)) f.apps.add(pkg);
+            }
+        } catch (Exception ignored) { }
+        return f;
+    }
+
     /** One numbered item from the latest screen read. Grid cells have no node, only a position. */
     static final class Elem {
         int num;
@@ -953,33 +981,40 @@ public class PilotService extends AccessibilityService {
         return sb.toString();
     }
 
+    /** The package launch_app would open for a package or app name ("WhatsApp"), or null if none matches. */
+    String appPackage(String app) {
+        PackageManager pm = getPackageManager();
+        if (pm.getLaunchIntentForPackage(app) != null) return app;
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        String want = app.toLowerCase(Locale.US).trim();
+        ResolveInfo best = null;
+        for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
+            String label = ri.loadLabel(pm).toString().toLowerCase(Locale.US);
+            if (label.equals(want)) { best = ri; break; }
+            if (best == null && label.contains(want)) best = ri;
+        }
+        return best == null ? null : best.activityInfo.packageName;
+    }
+
     /** Launch by package name, or by app name ("WhatsApp"). */
     public String launchApp(String app) {
         PackageManager pm = getPackageManager();
-        String pkg = app;
-        Intent launch = pm.getLaunchIntentForPackage(app);
-        if (launch == null) {
-            Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            String want = app.toLowerCase(Locale.US).trim();
-            ResolveInfo best = null;
-            for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
-                String label = ri.loadLabel(pm).toString().toLowerCase(Locale.US);
-                if (label.equals(want)) { best = ri; break; }
-                if (best == null && label.contains(want)) best = ri;
-            }
-            if (best == null) return "No app called \"" + app + "\". Use list_apps.";
-            pkg = best.activityInfo.packageName;
-            launch = pm.getLaunchIntentForPackage(pkg);
-        }
+        String pkg = appPackage(app);
+        if (pkg == null) return "No app called \"" + app + "\". Use list_apps.";
+        Intent launch = pm.getLaunchIntentForPackage(pkg);
         if (launch == null) return "App " + pkg + " has no launch screen.";
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         startActivity(launch);
         return "Launched " + pkg + ".";
     }
 
-    public String openUrl(String url) {
+    public String openUrl(String url) { return openUrl(url, null); }
+
+    /** Open a link; pkg (when not null) is the app that must handle it (Allowed apps). */
+    public String openUrl(String url, String pkg) {
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (pkg != null) i.setPackage(pkg);
         try {
             startActivity(i);
             return "Opened " + url + ".";

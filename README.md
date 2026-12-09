@@ -102,8 +102,20 @@ Ask Claude things like:
 
 - You start every session on the phone (relay mode or the bridge is off until you turn it on; from 0.20 an app
   update turns it back on only if it was on before), and **Stop** on the phone ends it at any time. **Pause** holds new commands until you resume.
-- **App guard:** set `PHONE_APP=com.example.app` (comma-separated for several) and taps, typing and gestures are
-  refused whenever another app is in front.
+- **Allowed apps (enforced on the phone):** every app starts blocked, including after an update from an
+  older version. You switch on each app Claude may use in Phone Pilot > **Allowed apps** (a list of your apps with a
+  search box), or by tapping **Allow** on the "Let Claude control <app>?" card the phone shows when Claude asks for a
+  blocked app. While a blocked app is in front, the app refuses taps, typing, swipes, scrolling, `press_button`
+  (except Home) and screen reads (`get_screen`, `screenshot`, `get_text`, `wait_for`, `wait_gone`), and the screen
+  that an action returns is left out; `launch_app` and `open_url` refuse to open a blocked app. Always available:
+  Phone Pilot itself, `ask_user`, `status`, `wait`, `list_apps`, Android's install and permission dialogs (system
+  apps only, so `install_apk` works), and the home screen (it can be read, not tapped). The status bar, notification
+  shade, keyboard and Android's own dialogs count as the app behind them. Refusals start with `Not an allowed app:`,
+  name the app and its package, show on the status strip as "Blocked ... (Allowed apps)" and go in the activity
+  log. No command can change the list: only taps on the phone.
+- **App guard on the computer:** set `PHONE_APP=com.example.app` (comma-separated for several) and taps, typing and
+  gestures are also refused whenever another app is in front. It narrows Allowed apps further for one session; a
+  client can leave it out, so Allowed apps on the phone is the guard that always applies.
 - The app itself refuses to type into password and PIN fields (from app 0.19), whoever asks: an agent, a batch,
   a saved script or a test. The agent is told to ask you to type them.
 - The skill and the on-phone agent tell Claude never to enter passwords or PINs, sign in, send messages to real

@@ -58,10 +58,12 @@ final class StatusPanel {
     private final PilotService svc;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private View bar, card, panel;
+    private View bar, card, panel, allowCard;
     private TextView taskView, actionView, cardText, pauseBtn;
     private LinearLayout panelBody;
-    private WindowManager.LayoutParams barLp, cardLp, panelLp;
+    private WindowManager.LayoutParams barLp, cardLp, panelLp, allowLp;
+    private TextView allowText;
+    private volatile String allowPkg, allowLabel;   // the "Let Claude control ...?" card, or null
     private boolean expanded;        // main thread only
 
     // Aurora palette (matches the app).
@@ -232,6 +234,32 @@ final class StatusPanel {
     boolean answered() { return askId > 0 && answeredId == askId; }
     long askAgeMs() { return SystemClock.uptimeMillis() - askStart; }
 
+    /**
+     * Allowed apps: a command was refused in (or for) an app the user has not allowed. Shows "Let Claude
+     * control <label>?" with Allow and Not now. Only a tap on the card adds the app; Claude's own gestures
+     * can't reach it (the card ignores touches while one runs, and no tool can tap overlays).
+     */
+    void offerAllow(String pkg, String label) {
+        if (pkg == null || pkg.equals(allowPkg)) return;
+        allowPkg = pkg;
+        allowLabel = label;
+        svc.undimIfNeeded();
+        touch();
+    }
+
+    private void answerAllow(boolean yes) {
+        String pkg = allowPkg;
+        if (pkg == null || passThrough) return;
+        if (yes) {
+            AllowedApps.add(svc, pkg);
+            Log.add("The user allowed " + allowLabel + " (" + pkg + ") on the phone.");
+        } else {
+            Log.add("The user chose Not now for " + allowLabel + " (" + pkg + ").");
+        }
+        allowPkg = null;
+        touch();
+    }
+
     /** Remove the request (card and notification) without it counting as answered. */
     void clearAsk() {
         askMessage = null;
@@ -248,14 +276,15 @@ final class StatusPanel {
 
     /** Make both windows ignore touches while Claude's gesture runs, so it reaches the app below. */
     void passThrough(final boolean on) {
-        if (bar == null && card == null && panel == null) return;
         passThrough = on;
+        if (bar == null && card == null && panel == null && allowCard == null) return;
         final CountDownLatch done = new CountDownLatch(1);
         main.post(new Runnable() {
             @Override public void run() {
                 applyTouchable(bar, barLp);
                 applyTouchable(card, cardLp);
                 applyTouchable(panel, panelLp);
+                applyTouchable(allowCard, allowLp);
                 done.countDown();
             }
         });
@@ -267,6 +296,7 @@ final class StatusPanel {
         action = "";
         expanded = false;
         lastActivity = 0;
+        allowPkg = null;
         clearAsk();
     }
 
@@ -335,6 +365,14 @@ final class StatusPanel {
                 removeView(panel);
                 panel = null;
                 if (!want) expanded = false;
+            }
+            boolean wantAllow = !sensitive && allowPkg != null;
+            if (wantAllow) {
+                ensureAllowCard();
+                allowText.setText("Let Claude control " + allowLabel + "?");
+            } else {
+                removeView(allowCard);
+                allowCard = null;
             }
             boolean wantCard = !sensitive && askMessage != null;
             if (wantCard) {
@@ -678,6 +716,65 @@ final class StatusPanel {
         if (passThrough) cardLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try { wm().addView(box, cardLp); card = box; }
         catch (Exception e) { Log.add("Request card failed: " + e); }
+    }
+
+    /** "Let Claude control <app>?" with Allow and Not now, near the bottom (the ask card is at the top). */
+    private void ensureAllowCard() {
+        if (allowCard != null) return;
+        LinearLayout box = new LinearLayout(svc);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(12), dp(12), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(BG);
+        bg.setStroke(dp(1.5f), ACCENT);
+        bg.setCornerRadius(dp(16));
+        box.setBackground(bg);
+        box.setElevation(dp(6));
+
+        TextView title = text("Phone Pilot · Allowed apps", 12, MUTED, false);
+        allowText = text("", 16, Color.WHITE, true);
+        allowText.setSingleLine(false);
+        allowText.setMaxLines(2);
+        TextView sub = text("Claude asked to use this app, which is blocked. You can change this later in Phone Pilot > Allowed apps.",
+                12, MUTED, false);
+        sub.setSingleLine(false);
+        sub.setMaxLines(3);
+        box.addView(title);
+        box.addView(allowText);
+        box.addView(sub);
+
+        LinearLayout row = new LinearLayout(svc);
+        row.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView later = text("Not now", 14, Color.WHITE, true);
+        later.setBackground(round(CHIP, dp(16)));
+        later.setPadding(dp(16), dp(8), dp(16), dp(8));
+        later.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { answerAllow(false); }
+        });
+        TextView allow = text("Allow", 14, Color.rgb(30, 20, 64), true);
+        allow.setBackground(round(ACCENT, dp(16)));
+        allow.setPadding(dp(20), dp(8), dp(20), dp(8));
+        allow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { answerAllow(true); }
+        });
+        row.addView(later);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        alp.leftMargin = dp(10);
+        row.addView(allow, alp);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(10);
+        box.addView(row, rlp);
+
+        int margin = dp(10);
+        allowLp = params(svc.realMetrics().widthPixels - 2 * margin);
+        allowLp.gravity = Gravity.BOTTOM | Gravity.START;
+        allowLp.x = margin;
+        allowLp.y = dp(72);          // above the navigation bar
+        if (passThrough) allowLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm().addView(box, allowLp); allowCard = box; }
+        catch (Exception e) { Log.add("Allowed apps card failed: " + e); }
     }
 
     private void removeView(View v) {

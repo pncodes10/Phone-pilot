@@ -343,6 +343,15 @@ public final class DeviceTools {
         boolean show = !name.equals("ask_user") && !name.equals("status") && !name.equals("batch");
         String what = show ? describeAction(name, in) : "";
         if (show) svc.panel.begin(what);
+        AllowedApps.Refusal no = AllowedApps.check(svc, name, in);
+        if (no != null) {
+            // Allowed apps (set on the phone only): refuse, say so on the strip and in the log, and offer Allow.
+            String who = no.pkg == null ? "" : " in " + AllowedApps.plainLabel(svc, no.pkg);
+            Log.add("Refused " + name + who + ": not an allowed app.");
+            if (no.pkg != null) svc.panel.offerAllow(no.pkg, AllowedApps.plainLabel(svc, no.pkg));
+            if (show) svc.panel.end("Blocked" + who + " (Allowed apps): " + what, false);
+            return err(no.text);
+        }
         Result r = wrongApp(name, in);
         if (r == null) r = runInner(name, in);
         if (show) svc.panel.end(what, !r.isError);
@@ -500,7 +509,9 @@ public final class DeviceTools {
                     return act(in, o, false);
                 }
                 case "open_url": {
-                    PilotService.Outcome o = outcome(svc.openUrl(in.getString("url")), "Opened");
+                    // Allowed apps: open the link in an allowed app (check() already refused when there is none).
+                    String via = AllowedApps.urlPackage(svc, in.getString("url"), AllowedApps.get(svc));
+                    PilotService.Outcome o = outcome(svc.openUrl(in.getString("url"), via), "Opened");
                     if (o.ok) svc.waitForIdle(400, 500, 4000);
                     return act(in, o, false);
                 }
@@ -660,7 +671,10 @@ public final class DeviceTools {
                 dismissPopups(o.dismiss, r.log);
                 long s0 = SystemClock.uptimeMillis();
                 Result res;
-                if (n.equals("stop_if")) {
+                AllowedApps.Refusal hidden = n.equals("stop_if") ? AllowedApps.readBlocked(svc) : null;
+                if (hidden != null) {
+                    res = err(hidden.text);
+                } else if (n.equals("stop_if")) {
                     String text = a.optString("text", "").trim(), rid = a.optString("res_id", "").trim();
                     if (present(text, rid, a.optBoolean("exact", false), null)) {
                         String what = text.isEmpty() ? "id=" + rid : "\"" + text + "\"";
@@ -928,6 +942,13 @@ public final class DeviceTools {
     private static final class Observed { String text; byte[] jpeg; }
 
     private Observed view(boolean full, String labels) {
+        AllowedApps.Refusal hidden = AllowedApps.readBlocked(svc);
+        if (hidden != null) {
+            // An action can end in an app that is not allowed (Back, a link): its screen is not read.
+            Observed v = new Observed();
+            v.text = "(screen not read) " + hidden.text + "\n";
+            return v;
+        }
         PilotService.Screen s = svc.readScreen(full);
         for (int i = 0; i < 3 && s.appItems < PilotService.SPARSE_LIMIT && !labels.equals("false"); i++) {
             // Often just a screen that hasn't drawn yet; look again before falling back to a screenshot.
