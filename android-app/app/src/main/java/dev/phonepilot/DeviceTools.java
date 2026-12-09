@@ -128,7 +128,7 @@ public final class DeviceTools {
             t.put(tool("status",
                     "Set the task line shown on the phone above the current action, e.g. \"Login test 3/8\". "
                     + "Empty text clears it. steps (optional): short titles of the steps you plan to run; the "
-                    + "phone shows them under Up next in its expandable status strip.",
+                    + "phone shows them under Up next in its expandable status strip. The reply names the Phone Pilot version.",
                     props("text", "string", "Short task description",
                           "steps", "array", "Titles of the planned steps, e.g. [\"Open the app\", \"Log in\"]; [] clears"), "text"));
             t.put(tool("install_apk",
@@ -527,7 +527,7 @@ public final class DeviceTools {
                         for (int i = 0; ps != null && i < ps.length(); i++) plan.add(clip(ps.optString(i, ""), 40));
                         svc.panel.setPlan(plan);
                     }
-                    return ok("Status set.");
+                    return ok("Status set. (Phone Pilot " + Updater.installed(svc) + " on the phone)");
                 case "wait_for":
                     return waitFor(in, false);
                 case "wait_gone":
