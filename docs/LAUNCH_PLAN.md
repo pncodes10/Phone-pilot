@@ -454,7 +454,7 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 
 **Decisions and outward-facing steps:**
 11. ~~**Icon**~~ **done 2026-12-08:** the owner chose the paper-plane icon (option C).
-12. Skill name: keep `phone-pilot-test` (Claude's recommendation) or rename.
+12. ~~Skill name~~ **done 2026-12-09:** the owner kept `phone-pilot-test`.
 13. **Directory submission (4.3)** — at claude.ai/directory/manage with a paid-plan account, pasting from
     `docs/listing/portal-answers.md`. Best after 1–3 and 5–9, and after Anthropic's reply to the scope email if it
     comes soon. Record the date and any feedback here.
@@ -487,3 +487,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-08: 4.2 listing screenshots (3) taken from the demo recording; captions in portal-answers.md.
 - 2026-12-08: owner chose a new plugin icon (paper plane, option C of five); 4.2 done.
 - 2026-12-08: app 0.20 released: relay mode / bridge come back on after a self-update; new paper-plane launcher icon.
+- 2026-12-09: owner kept the skill name `phone-pilot-test`.
