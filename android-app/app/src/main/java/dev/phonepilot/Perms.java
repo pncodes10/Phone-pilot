@@ -1,0 +1,569 @@
+package dev.phonepilot;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Permissions: what Claude may do through Phone Pilot, set by the user on the phone (Phone Pilot > Permissions,
+ * PermissionsActivity) and saved only after Confirm and the phone's fingerprint, face or screen lock. No tool can
+ * change them: only PermissionsActivity calls save().
+ *
+ * 1. Apps: every app starts off. An app must be switched on before Claude can read or act in it, launch it, or open a
+ *    link in it. Phone Pilot itself can never be switched on: none of its screens can be read or controlled (its
+ *    overlay cards are not readable either; the user answers them).
+ * 2. Actions: one switch per kind of action, all on by default (ACTIONS below).
+ * 3. Installing apps: off by default. Off: install_apk is refused, and Android's package-installer and permission
+ *    dialogs (system apps only) are blocked like any app that is off. On: install_apk works and those dialogs can
+ *    be used.
+ * 4. Allowed websites: empty by default, which means none. Entries are domains (example.com, covering its
+ *    subdomains) or URL prefixes (https://example.com/app/). Enforced on open_url for http and https links, and,
+ *    best effort, in browsers (see browserCheck): the address bar is read before every action and screen read.
+ *    Not covered: pages shown in an app's own WebView (they count as that app), and pages reached by a redirect or a
+ *    link until the next command reads the address bar again.
+ *
+ * DeviceTools.runLocked asks check() before every command. Every refusal starts with a stable prefix (see the
+ * constants below), says nothing was done and says what to ask the user.
+ */
+final class Perms {
+    private Perms() { }
+
+    static final String PREF_APPS = "allowedApps", PREF_ACTIONS_OFF = "actionsOff", PREF_INSTALL = "installApps",
+            PREF_SITES = "allowedSites";
+
+    static final String NOT_ALLOWED_APP = "Not an allowed app: ", ACTION_OFF = "Action turned off: ",
+            INSTALL_OFF = "Installing apps is turned off: ", SITE_NOT_ALLOWED = "Website not allowed: ",
+            CHANGING = "Settings are being changed: ";
+    private static final String TAIL = " Tell the user in plain words what was blocked and wait for them; don't try "
+            + "to get around it.";
+
+    /** Action switches: key, title shown on the phone, the tools it covers. */
+    static final String[][] ACTIONS = {
+            {"tap", "Tap", "tap, tap_id, tap_text, and closing popups in a batch (dismiss)"},
+            {"long_press", "Long press", "long_press"},
+            {"swipe", "Swipe and scroll", "swipe, scroll, scroll_to"},
+            {"type", "Type text", "type_text"},
+            {"back", "Back button", "press_button back"},
+            {"home", "Home button", "press_button home"},
+            {"system", "Recents and other system buttons",
+                    "press_button recents, notifications, quick_settings, lock_screen"},
+    };
+
+    /** Commands that act on the app in front. */
+    static final Set<String> ACTS = new HashSet<>(Arrays.asList(
+            "tap_id", "tap_element", "tap_text", "tap", "long_press", "swipe", "scroll", "scroll_to", "type_text",
+            "press_button"));
+    /** Commands that read the app in front. */
+    static final Set<String> READS = new HashSet<>(Arrays.asList(
+            "get_screen", "screenshot", "get_text", "wait_for", "wait_gone"));
+
+    /** While PermissionsActivity asks the user to confirm a change (at most 3 min), every read and action is refused. */
+    private static volatile long confirmingAt;
+
+    static void setConfirming(boolean on) { confirmingAt = on ? SystemClock.uptimeMillis() : 0; }
+
+    private static boolean confirming() {
+        long at = confirmingAt;
+        return at != 0 && SystemClock.uptimeMillis() - at < 180_000;
+    }
+
+    // ------------------------------------------------------------------ the settings
+
+    static final class Settings {
+        final TreeSet<String> apps = new TreeSet<>(), actionsOff = new TreeSet<>(), sites = new TreeSet<>();
+        boolean install;
+
+        Settings copy() {
+            Settings s = new Settings();
+            s.apps.addAll(apps);
+            s.actionsOff.addAll(actionsOff);
+            s.sites.addAll(sites);
+            s.install = install;
+            return s;
+        }
+
+        boolean same(Settings o) {
+            return apps.equals(o.apps) && actionsOff.equals(o.actionsOff) && sites.equals(o.sites) && install == o.install;
+        }
+    }
+
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("pilot", Context.MODE_PRIVATE); }
+
+    static Settings load(Context c) {
+        SharedPreferences p = prefs(c);
+        Settings s = new Settings();
+        Set<String> a = p.getStringSet(PREF_APPS, null), off = p.getStringSet(PREF_ACTIONS_OFF, null),
+                sites = p.getStringSet(PREF_SITES, null);
+        if (a != null) s.apps.addAll(a);
+        if (off != null) s.actionsOff.addAll(off);
+        if (sites != null) s.sites.addAll(sites);
+        s.install = p.getBoolean(PREF_INSTALL, false);
+        s.apps.remove(c.getPackageName());          // Phone Pilot itself can never be controlled
+        return s;
+    }
+
+    /** Only PermissionsActivity calls this, after Confirm and a successful BiometricPrompt. */
+    static void save(Context c, Settings s) {
+        s.apps.remove(c.getPackageName());
+        prefs(c).edit().putStringSet(PREF_APPS, new TreeSet<>(s.apps))
+                .putStringSet(PREF_ACTIONS_OFF, new TreeSet<>(s.actionsOff))
+                .putStringSet(PREF_SITES, new TreeSet<>(s.sites))
+                .putBoolean(PREF_INSTALL, s.install).apply();
+        Log.add("Permissions saved: " + s.apps.size() + " app(s), " + s.sites.size() + " website(s), installing apps "
+                + (s.install ? "on" : "off") + (s.actionsOff.isEmpty() ? "" : ", actions off: " + s.actionsOff) + ".");
+    }
+
+    /** One line for the main screen's Permissions card. */
+    static String summary(Context c) {
+        Settings s = load(c);
+        if (s.apps.isEmpty()) return "Apps: none, tap to choose";
+        return (s.apps.size() == 1 ? "1 app" : s.apps.size() + " apps") + " · "
+                + (s.sites.isEmpty() ? "no websites" : s.sites.size() == 1 ? "1 website" : s.sites.size() + " websites")
+                + " · installing " + (s.install ? "on" : "off")
+                + (s.actionsOff.isEmpty() ? "" : " · " + s.actionsOff.size() + " action" + (s.actionsOff.size() == 1 ? "" : "s") + " off");
+    }
+
+    static String actionTitle(String key) {
+        for (String[] a : ACTIONS) if (a[0].equals(key)) return a[1];
+        return key;
+    }
+
+    /** Which action switch a command needs (null for commands that don't act). */
+    static String actionOf(String tool, JSONObject in) {
+        switch (tool) {
+            case "tap": case "tap_id": case "tap_element": case "tap_text": return "tap";
+            case "long_press": return "long_press";
+            case "swipe": case "scroll": case "scroll_to": return "swipe";
+            case "type_text": return "type";
+            case "press_button": {
+                String b = in.optString("button", "").trim().toLowerCase(Locale.US);
+                return b.equals("back") ? "back" : b.equals("home") ? "home" : "system";
+            }
+            default: return null;
+        }
+    }
+
+    /**
+     * A website entry in its stored form: a domain ("example.com", lower case, no "www." needed: it covers
+     * subdomains) or an http(s) URL prefix. Null when it is neither.
+     */
+    static String normalizeSite(String raw) {
+        String t = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        if (t.isEmpty() || t.contains(" ")) return null;
+        if (t.contains("://")) {
+            Uri u = Uri.parse(t);
+            String sc = u.getScheme(), h = u.getHost();
+            if (sc == null || !(sc.equals("http") || sc.equals("https")) || h == null || !h.contains(".")) return null;
+            return u.getPath() == null || u.getPath().isEmpty() ? t + "/" : t;
+        }
+        if (t.startsWith("*.")) t = t.substring(2);
+        while (t.endsWith("/")) t = t.substring(0, t.length() - 1);
+        if (!t.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+")) return null;
+        return t;
+    }
+
+    /**
+     * Whether an http(s) URL is on the list. hostOnly: the URL came from an address bar that shows only the site
+     * (e.g. Chrome's "example.com"), so a URL-prefix entry can only be checked by its site.
+     */
+    static boolean siteAllowed(Set<String> sites, String url, boolean hostOnly) {
+        Uri u = Uri.parse(url);
+        String host = u.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        String low = url.toLowerCase(Locale.ROOT);
+        for (String e : sites) {
+            if (e.contains("://")) {
+                if (low.startsWith(e) || (low + "/").equals(e)) return true;
+                String eh = Uri.parse(e).getHost();
+                if (hostOnly && eh != null && host.equals(eh)) return true;
+            } else if (host.equals(e) || host.endsWith("." + e)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ enforcement
+
+    /** A refusal: the error text, a few words for the status strip, and the app the user could allow (or null). */
+    static final class Refusal {
+        final String text, brief, pkg;
+        Refusal(String text, String brief, String pkg) { this.text = text; this.brief = brief; this.pkg = pkg; }
+    }
+
+    /** Null when the command may run now; otherwise why not (nothing was done). */
+    static Refusal check(PilotService svc, String name, JSONObject in) {
+        Settings st = load(svc);
+        boolean act = ACTS.contains(name), read = READS.contains(name);
+        boolean gated = act || read || name.equals("launch_app") || name.equals("open_url") || name.equals("install_apk");
+        if (!gated) return null;
+        if (confirming()) return changing();
+        if (name.equals("install_apk")) {
+            if (st.install) return null;
+            return new Refusal(INSTALL_OFF + "install_apk can't install or update apps while Installing apps is off in "
+                    + "Phone Pilot's permissions. Nothing was done. Ask the user to turn on Phone Pilot > Permissions > "
+                    + "Installing apps, then try again." + TAIL, "installing apps is off", null);
+        }
+        if (name.equals("launch_app")) {
+            String pkg = svc.appPackage(in.optString("app", ""));
+            if (pkg == null) return null;                    // launch_app says no such app
+            if (pkg.equals(svc.getPackageName())) return own(svc);
+            if (st.apps.contains(pkg)) return null;
+            return appOff(svc, pkg, "launch_app would open " + AllowedLabel.of(svc, pkg) + ", which");
+        }
+        if (name.equals("open_url")) return checkUrl(svc, st, in.optString("url", "").trim());
+        String kind = actionOf(name, in);
+        if (kind != null && st.actionsOff.contains(kind)) {
+            String tools = "";
+            for (String[] a : ACTIONS) if (a[0].equals(kind)) tools = a[2];
+            return new Refusal(ACTION_OFF + actionTitle(kind) + " is turned off for Phone Pilot (it covers " + tools
+                    + "). Nothing was done. Ask the user to turn it on in Phone Pilot > Permissions > Actions, then try "
+                    + "again." + TAIL, actionTitle(kind) + " is off", null);
+        }
+        if ("home".equals(kind)) return null;               // leaves whatever app is in front
+        // While the screen changes the front window can briefly be another one; look again for up to 2 s.
+        long until = SystemClock.uptimeMillis() + 2000;
+        while (true) {
+            Refusal why = blocked(svc, st, name, in, act);
+            if (why == null || SystemClock.uptimeMillis() >= until) return why;
+            SystemClock.sleep(150);
+        }
+    }
+
+    /** For a batch's popup closing (dismiss): may Phone Pilot tap in the app in front right now? No second look. */
+    static Refusal tapNow(PilotService svc) {
+        Settings st = load(svc);
+        if (confirming()) return changing();
+        if (st.actionsOff.contains("tap")) return new Refusal(ACTION_OFF + "Tap is turned off.", "Tap is off", null);
+        return blocked(svc, st, "tap", new JSONObject(), true);
+    }
+
+    /** Null when the screen may be read now (with a short second look); else why not. For the screen an action returns. */
+    static Refusal readBlocked(PilotService svc) {
+        Settings st = load(svc);
+        if (confirming()) return changing();
+        long until = SystemClock.uptimeMillis() + 1000;
+        while (true) {
+            Refusal why = blocked(svc, st, "get_screen", new JSONObject(), false);
+            if (why == null || SystemClock.uptimeMillis() >= until) return why;
+            SystemClock.sleep(150);
+        }
+    }
+
+    private static Refusal checkUrl(PilotService svc, Settings st, String url) {
+        Uri u = Uri.parse(url);
+        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+        boolean web = scheme.equals("http") || scheme.equals("https");
+        if (web && !siteAllowed(st.sites, url, false)) return siteOff(url, u.getHost());
+        if (!web && (scheme.isEmpty() || scheme.equals("javascript") || scheme.equals("file") || scheme.equals("content")
+                || scheme.equals("data") || scheme.equals("intent")))
+            return new Refusal(SITE_NOT_ALLOWED + "open_url only opens http and https links to allowed websites, and "
+                    + "links into enabled apps; \"" + url + "\" is neither. Nothing was done." + TAIL, "link refused", null);
+        String pkg = urlPackage(svc, url, st.apps);
+        if (pkg == null) {
+            String h = defaultHandler(svc, url);
+            if (h != null && h.equals(svc.getPackageName())) return own(svc);
+            return h != null ? appOff(svc, h, "The link " + url + " would open in " + AllowedLabel.of(svc, h) + ", which")
+                    : new Refusal(NOT_ALLOWED_APP + "no enabled app can open " + url + " (it would open in "
+                    + urlHandlers(svc, url) + "). Nothing was done. Ask the user to turn on the app that should open it "
+                    + "in Phone Pilot > Permissions > Apps, then try again." + TAIL, "no enabled app opens the link", null);
+        }
+        if (!web && browser(svc, pkg))
+            return new Refusal(SITE_NOT_ALLOWED + "\"" + url + "\" would open in a browser (" + AllowedLabel.of(svc, pkg)
+                    + "); only http and https links to allowed websites may. Nothing was done." + TAIL, "link refused", null);
+        return null;
+    }
+
+    /**
+     * The app open_url must use: null when no enabled app handles the link. The phone's default handler is used
+     * when it is enabled; otherwise the first enabled app that can open it. Never Phone Pilot itself.
+     */
+    static String urlPackage(PilotService svc, String url, Set<String> allowed) {
+        if (allowed.isEmpty()) return null;
+        PackageManager pm = svc.getPackageManager();
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        ResolveInfo d = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+        if (d != null && d.activityInfo != null && allowed.contains(d.activityInfo.packageName)) return d.activityInfo.packageName;
+        for (ResolveInfo ri : pm.queryIntentActivities(i, 0))
+            if (allowed.contains(ri.activityInfo.packageName)) return ri.activityInfo.packageName;
+        return null;
+    }
+
+    /** The app that opens the link by default, or the only one that can; null when there is a choice or none. */
+    private static String defaultHandler(PilotService svc, String url) {
+        try {
+            PackageManager pm = svc.getPackageManager();
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            ResolveInfo d = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+            if (d != null && d.activityInfo != null && !d.activityInfo.packageName.equals("android")) return d.activityInfo.packageName;
+            List<ResolveInfo> all = pm.queryIntentActivities(i, 0);
+            if (all.size() == 1) return all.get(0).activityInfo.packageName;
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private static String urlHandlers(PilotService svc, String url) {
+        List<String> out = new ArrayList<>();
+        try {
+            for (ResolveInfo ri : svc.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_VIEW, Uri.parse(url)), 0)) {
+                String l = AllowedLabel.of(svc, ri.activityInfo.packageName);
+                if (!out.contains(l)) out.add(l);
+                if (out.size() == 4) break;
+            }
+        } catch (Exception ignored) { }
+        return out.isEmpty() ? "no app" : android.text.TextUtils.join(", ", out);
+    }
+
+    /** Why the screen may not be read (act=false) or acted on (act=true) now, or null when it may. */
+    private static Refusal blocked(PilotService svc, Settings st, String name, JSONObject in, boolean act) {
+        PilotService.Front f = svc.front();
+        List<String> pkgs = new ArrayList<>();
+        if (!f.active.isEmpty() && !neutral(f.active, f.activeType)) pkgs.add(f.active);
+        for (String p : f.apps) if (!pkgs.contains(p) && !neutral(p, AccessibilityWindowInfo.TYPE_APPLICATION)) pkgs.add(p);
+        if (pkgs.isEmpty())
+            return new Refusal(NOT_ALLOWED_APP + "the app in front could not be identified (the lock screen, or a system "
+                    + "screen with no app behind it). Nothing was " + (act ? "done" : "read") + ". Ask the user to unlock "
+                    + "the phone and open an enabled app, then try again." + TAIL, "app in front unknown", null);
+        for (String p : pkgs) {
+            if (p.equals(svc.getPackageName())) return own(svc);
+            if (systemDialog(svc, p)) {
+                if (st.install) continue;
+                return new Refusal(INSTALL_OFF + "the install or permission dialog in front (" + AllowedLabel.of(svc, p)
+                        + ") can only be used by Phone Pilot when Installing apps is on. Nothing was done. Ask the user to "
+                        + "answer the dialog themselves, or to turn on Phone Pilot > Permissions > Installing apps, then "
+                        + "try again." + TAIL, "installing apps is off", null);
+            }
+            if (launcher(svc, p)) {
+                if (!act) continue;
+                return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can be read but not "
+                        + "tapped. Nothing was done. Open an enabled app with launch_app instead." + TAIL,
+                        "home screen is read-only", null);
+            }
+            if (!st.apps.contains(p)) return appOff(svc, p, AllowedLabel.of(svc, p) + ", the app in front,");
+            if (browser(svc, p)) {
+                Refusal r = browserCheck(svc, st, p, name, in);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    /** System UI, the keyboard and Android's own dialogs: judged by the app behind them. */
+    private static boolean neutral(String pkg, int type) {
+        return pkg.equals("com.android.systemui") || pkg.equals("android")
+                || type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || type == AccessibilityWindowInfo.TYPE_SYSTEM
+                || type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER;
+    }
+
+    /** Android's package installer or permission dialog (a system app, so no other app can pose as one). */
+    private static boolean systemDialog(PilotService svc, String pkg) {
+        if (!(pkg.endsWith(".packageinstaller") || pkg.endsWith(".permissioncontroller"))) return false;
+        try {
+            ApplicationInfo ai = svc.getPackageManager().getApplicationInfo(pkg, 0);
+            return (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** The phone's home screen app(s). */
+    private static boolean launcher(PilotService svc, String pkg) {
+        PackageManager pm = svc.getPackageManager();
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo d = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        if (d != null && d.activityInfo != null && !d.activityInfo.packageName.equals("android"))
+            return pkg.equals(d.activityInfo.packageName);
+        for (ResolveInfo ri : pm.queryIntentActivities(home, 0))     // no default chosen yet
+            if (pkg.equals(ri.activityInfo.packageName) && !pkg.equals("com.android.settings")) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------------ browsers (best effort)
+
+    private static final Set<String> KNOWN_BROWSERS = new HashSet<>(Arrays.asList(
+            "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+            "com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta",
+            "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus",
+            "com.microsoft.emmx", "com.brave.browser", "com.opera.browser", "com.opera.mini.native",
+            "com.duckduckgo.mobile.android", "com.vivaldi.browser", "com.kiwibrowser.browser"));
+    /** Resource ids of browsers' address bars (the part after "id/"). */
+    private static final String[] BAR_IDS = {"url_bar", "location_bar_edit_text", "mozac_browser_toolbar_url_view",
+            "mozac_browser_toolbar_edit_url_view", "url_field", "address_bar", "address_bar_edit_text", "url_edit_text"};
+
+    private static Set<String> browsers = new HashSet<>();
+    private static long browsersAt;
+    /** The last page address read from each browser's address bar (it hides while a page scrolls). */
+    private static final Map<String, String> lastUrl = new HashMap<>();
+
+    /** A known browser, or any app that opens plain web links (http VIEW without a specific site). */
+    static synchronized boolean browser(PilotService svc, String pkg) {
+        if (KNOWN_BROWSERS.contains(pkg)) return true;
+        long now = SystemClock.uptimeMillis();
+        if (browsersAt == 0 || now - browsersAt > 60_000) {
+            Set<String> b = new HashSet<>();
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/"));
+                i.addCategory(Intent.CATEGORY_BROWSABLE);
+                for (ResolveInfo ri : svc.getPackageManager().queryIntentActivities(i, 0)) b.add(ri.activityInfo.packageName);
+            } catch (Exception ignored) { }
+            browsers = b;
+            browsersAt = now;
+        }
+        return browsers.contains(pkg);
+    }
+
+    /**
+     * Best effort, in a browser that is switched on: the page address must be on the website list for any read or
+     * action, read from the address bar (or the last address it showed, while it is hidden). type_text into the
+     * address bar is allowed only with an allowed address, so Claude can go to an allowed page from anywhere.
+     * Limits: the address bar is matched by known resource ids; a browser that shows only the site name is checked by
+     * site; a page reached by a redirect or a link is checked from the next command on.
+     */
+    private static Refusal browserCheck(PilotService svc, Settings st, String pkg, String name, JSONObject in) {
+        String label = AllowedLabel.of(svc, pkg);
+        if (name.equals("type_text") && targetsAddressBar(svc, pkg, in)) {
+            String t = in.optString("text", "").trim();
+            String url = t.contains("://") ? t : "https://" + t;
+            Uri u = Uri.parse(url);
+            boolean ok = !t.isEmpty() && !t.contains(" ") && u.getHost() != null && u.getHost().contains(".")
+                    && siteAllowed(st.sites, url, false);
+            if (ok) return null;
+            return new Refusal(SITE_NOT_ALLOWED + "in " + label + "'s address bar Phone Pilot only types the address of "
+                    + "an allowed website (a domain or URL from the list), not \"" + t + "\". Nothing was typed. Ask the "
+                    + "user to add the site in Phone Pilot > Permissions > Allowed websites, then try again." + TAIL,
+                    "website not allowed", null);
+        }
+        String page = pageUrl(svc, pkg);
+        if (page == null)
+            return new Refusal(SITE_NOT_ALLOWED + "Phone Pilot could not read which page " + label + " shows (a new tab, "
+                    + "or the address bar is hidden), so it can't check it against the allowed websites. Nothing was done. "
+                    + "Open an allowed website with open_url, then try again." + TAIL, "page address unknown", null);
+        boolean hostOnly = page.endsWith("#hostonly");
+        String url = hostOnly ? page.substring(0, page.length() - "#hostonly".length()) : page;
+        if (siteAllowed(st.sites, url, hostOnly)) return null;
+        return siteOff(url, Uri.parse(url).getHost());
+    }
+
+    private static boolean isBar(AccessibilityNodeInfo n) {
+        String id = n == null ? null : n.getViewIdResourceName();
+        if (id == null) return false;
+        for (String b : BAR_IDS) if (id.endsWith("/" + b) || id.equals(b)) return true;
+        return false;
+    }
+
+    /** Would type_text go into the address bar? When unsure (the field isn't found yet), yes. */
+    private static boolean targetsAddressBar(PilotService svc, String pkg, JSONObject in) {
+        String rid = in.optString("res_id", "").trim(), into = in.optString("into", "").trim();
+        if (!rid.isEmpty()) {
+            for (String b : BAR_IDS) if (rid.equals(b) || rid.endsWith("/" + b)) return true;
+            return false;
+        }
+        if (!into.isEmpty()) {
+            List<AccessibilityNodeInfo> found = svc.findNodes(into, "", false);
+            for (AccessibilityNodeInfo n : found) if (n.isEditable()) return isBar(n);
+            return true;     // not a field itself: typeInto taps it and types into whatever takes focus
+        }
+        int id = in.optInt("id", in.optInt("index", -1));
+        if (id >= 0) return isBar(svc.peekNode(id));
+        return isBar(svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT));
+    }
+
+    /** The page address in this browser ("...#hostonly" when the bar shows only the site), or null when unknown. */
+    private static String pageUrl(PilotService svc, String pkg) {
+        AccessibilityNodeInfo bar = null;
+        for (String b : BAR_IDS) {
+            for (AccessibilityNodeInfo n : svc.findNodes("", b, false))
+                if (n.getPackageName() != null && pkg.equals(n.getPackageName().toString())) { bar = n; break; }
+            if (bar != null) break;
+        }
+        synchronized (lastUrl) {
+            if (bar != null && !bar.isFocused()) {       // while it is being edited it shows typed text, not the page
+                CharSequence cs = bar.getText();
+                String t = cs == null || bar.isShowingHintText() ? "" : cs.toString().trim();
+                if (t.isEmpty() || t.contains(" ")) {   // a new tab, or a title instead of an address
+                    lastUrl.remove(pkg);
+                    return null;
+                }
+                String url = t.contains("://") ? t : "https://" + t;
+                Uri u = Uri.parse(url);
+                if (u.getHost() == null || !u.getHost().contains(".")) { lastUrl.remove(pkg); return null; }
+                boolean hostOnly = !t.contains("/");
+                String v = hostOnly ? url + "#hostonly" : url;
+                lastUrl.put(pkg, v);
+                return v;
+            }
+            return lastUrl.get(pkg);
+        }
+    }
+
+    // ------------------------------------------------------------------ messages
+
+    private static Refusal own(PilotService svc) {
+        return new Refusal(NOT_ALLOWED_APP + "Phone Pilot's own screens (" + svc.getPackageName() + ") can never be read "
+                + "or controlled, including its Permissions screen. Nothing was done. Ask the user to leave Phone Pilot "
+                + "and open an enabled app (or use launch_app), then try again." + TAIL, "Phone Pilot itself", null);
+    }
+
+    private static Refusal changing() {
+        return new Refusal(CHANGING + "the user is confirming a change to Phone Pilot's permissions on the phone, and "
+                + "nothing is read or done until they finish. Nothing was done. Wait about 30 s, then try again." + TAIL,
+                "settings are being changed", null);
+    }
+
+    private static Refusal appOff(PilotService svc, String pkg, String what) {
+        String plain = AllowedLabel.plain(svc, pkg);
+        return new Refusal(NOT_ALLOWED_APP + what + " is not enabled for Phone Pilot. Nothing was done. Ask the user to "
+                + "turn on " + plain + " (" + pkg + ") in Phone Pilot > Permissions > Apps (or tap Allow on the \"Let "
+                + "Claude control " + plain + "?\" card now on the phone), then try again." + TAIL,
+                plain + " is not enabled", pkg);
+    }
+
+    private static Refusal siteOff(String url, String host) {
+        String h = host == null ? url : host.toLowerCase(Locale.ROOT);
+        if (h.startsWith("www.")) h = h.substring(4);
+        return new Refusal(SITE_NOT_ALLOWED + url + " is not on Phone Pilot's list of allowed websites. Nothing was done. "
+                + "Ask the user to add " + h + " in Phone Pilot > Permissions > Allowed websites, then try again." + TAIL,
+                h + " is not allowed", null);
+    }
+
+    /** App names for messages and the phone's screens. */
+    static final class AllowedLabel {
+        private AllowedLabel() { }
+
+        /** "Calculator (com.example.calc)". */
+        static String of(Context c, String pkg) {
+            String p = plain(c, pkg);
+            return p.equals(pkg) ? pkg : p + " (" + pkg + ")";
+        }
+
+        /** "Calculator", or the package when it has no label. */
+        static String plain(Context c, String pkg) {
+            try {
+                PackageManager pm = c.getPackageManager();
+                return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+            } catch (Exception e) {
+                return pkg;
+            }
+        }
+    }
+}

@@ -102,20 +102,38 @@ Ask Claude things like:
 
 - You start every session on the phone (relay mode or the bridge is off until you turn it on; from 0.20 an app
   update turns it back on only if it was on before), and **Stop** on the phone ends it at any time. **Pause** holds new commands until you resume.
-- **Allowed apps (enforced on the phone):** every app starts blocked, including after an update from an
-  older version. You switch on each app Claude may use in Phone Pilot > **Allowed apps** (a list of your apps with a
-  search box), or by tapping **Allow** on the "Let Claude control <app>?" card the phone shows when Claude asks for a
-  blocked app. While a blocked app is in front, the app refuses taps, typing, swipes, scrolling, `press_button`
-  (except Home) and screen reads (`get_screen`, `screenshot`, `get_text`, `wait_for`, `wait_gone`), and the screen
-  that an action returns is left out; `launch_app` and `open_url` refuse to open a blocked app. Always available:
-  Phone Pilot itself, `ask_user`, `status`, `wait`, `list_apps`, Android's install and permission dialogs (system
-  apps only, so `install_apk` works), and the home screen (it can be read, not tapped). The status bar, notification
-  shade, keyboard and Android's own dialogs count as the app behind them. Refusals start with `Not an allowed app:`,
-  name the app and its package, show on the status strip as "Blocked ... (Allowed apps)" and go in the activity
-  log. No command can change the list: only taps on the phone.
+- **Permissions (enforced on the phone):** Phone Pilot > **Permissions** sets what Claude may do. Changes are a draft
+  until you tap **Save**, check the list of changes and confirm with your fingerprint, face, PIN, pattern or password
+  (Android's BiometricPrompt); without a screen lock they can't be changed. No command can change them, and nothing
+  is read or done while you confirm.
+  - **Apps:** every app is off until you turn it on (also after updating from an older version). While an app that
+    is off is in front, Phone Pilot refuses every action and every screen read (`get_screen`, `screenshot`,
+    `get_text`, `wait_for`, `wait_gone`), and the screen an action returns is left out; `launch_app` and `open_url`
+    refuse to open it. When Claude asks for an app that is off, the phone shows "Let Claude control <app>?"; **Allow**
+    opens the same confirmation. Phone Pilot itself can never be turned on: Claude can't read or control any of its
+    screens; only the cards it shows you are for you to answer. The home screen can be read, not tapped. The status
+    bar, notification shade, keyboard and Android's own dialogs count as the app behind them.
+  - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Type text,
+    Back, Home, and Recents and other system buttons. All on by default.
+  - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs
+    are blocked.
+  - **Allowed websites:** none by default. Add a domain (`example.com`, which covers its subdomains) or a link
+    prefix (`https://example.com/app/`). `open_url` only opens http and https links on the list. In browsers
+    (Chrome, Samsung Internet, Firefox, Edge and other apps that open web links) Phone Pilot reads the address bar
+    before every action and screen read and refuses pages that are not on the list, and it types into the address
+    bar only an allowed address. This is best effort: web pages inside other apps (WebViews) are not checked (they
+    count as that app); a page a link or redirect leads to is checked from the next command on; while the address
+    bar is hidden the last address it showed is used; and a browser that shows only the site name is checked by site,
+    so a link prefix there counts for the whole site.
+  - **Always blocked**, listed on the same screen: no typing into password or PIN fields, password fields never read
+    out (screen reads show `••••`, `get_text` refuses them), no control of Phone Pilot itself, Play Protect warnings
+    left to you, and popup closing that never taps allow, pay, install, delete, send, accept or sign-in buttons.
+  - Refusals start with `Not an allowed app:`, `Action turned off:`, `Installing apps is turned off:`,
+    `Website not allowed:` or `Settings are being changed:`, say what to ask you, show on the status strip as
+    "Blocked: ..." and go in the activity log.
 - **App guard on the computer:** set `PHONE_APP=com.example.app` (comma-separated for several) and taps, typing and
-  gestures are also refused whenever another app is in front. It narrows Allowed apps further for one session; a
-  client can leave it out, so Allowed apps on the phone is the guard that always applies.
+  gestures are also refused whenever another app is in front. It only narrows the phone's Permissions further for
+  one session; a client can leave it out, so Permissions on the phone is the guard that always applies.
 - The app itself refuses to type into password and PIN fields (from app 0.19), whoever asks: an agent, a batch,
   a saved script or a test. The agent is told to ask you to type them.
 - The skill and the on-phone agent tell Claude never to enter passwords or PINs, sign in, send messages to real

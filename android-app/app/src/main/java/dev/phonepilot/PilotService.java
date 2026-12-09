@@ -304,7 +304,7 @@ public class PilotService extends AccessibilityService {
         return "";
     }
 
-    /** Who is on screen, for Allowed apps: the active window, and the visible app windows (top first). */
+    /** Who is on screen, for Permissions: the active window, and the visible app windows (top first). */
     static final class Front {
         String active = "";             // package of the active window ("" while switching)
         int activeType;                 // its AccessibilityWindowInfo type
@@ -637,6 +637,12 @@ public class PilotService extends AccessibilityService {
      * Looks up a number from the latest screen read and checks the item is still there and
      * unchanged. On a problem returns null and puts the reason in why.
      */
+    /** The node behind item [num] of the latest screen read, without checking it is still there (or null). */
+    synchronized AccessibilityNodeInfo peekNode(int num) {
+        Elem e = numbered.get(num);
+        return e == null ? null : e.node;
+    }
+
     synchronized Elem resolve(int num, StringBuilder why) {
         Elem e = numbered.get(num);
         if (e == null) {
@@ -1010,7 +1016,7 @@ public class PilotService extends AccessibilityService {
 
     public String openUrl(String url) { return openUrl(url, null); }
 
-    /** Open a link; pkg (when not null) is the app that must handle it (Allowed apps). */
+    /** Open a link; pkg (when not null) is the app that must handle it (Permissions). */
     public String openUrl(String url, String pkg) {
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

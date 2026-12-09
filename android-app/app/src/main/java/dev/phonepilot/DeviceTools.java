@@ -343,13 +343,13 @@ public final class DeviceTools {
         boolean show = !name.equals("ask_user") && !name.equals("status") && !name.equals("batch");
         String what = show ? describeAction(name, in) : "";
         if (show) svc.panel.begin(what);
-        AllowedApps.Refusal no = AllowedApps.check(svc, name, in);
+        Perms.Refusal no = Perms.check(svc, name, in);
         if (no != null) {
-            // Allowed apps (set on the phone only): refuse, say so on the strip and in the log, and offer Allow.
-            String who = no.pkg == null ? "" : " in " + AllowedApps.plainLabel(svc, no.pkg);
-            Log.add("Refused " + name + who + ": not an allowed app.");
-            if (no.pkg != null) svc.panel.offerAllow(no.pkg, AllowedApps.plainLabel(svc, no.pkg));
-            if (show) svc.panel.end("Blocked" + who + " (Allowed apps): " + what, false);
+            // Permissions (set on the phone only): refuse, say so on the strip and in the log, and offer Allow
+            // when an app that is off is the reason.
+            Log.add("Blocked " + name + ": " + no.brief + " (Permissions).");
+            if (no.pkg != null) svc.panel.offerAllow(no.pkg, Perms.AllowedLabel.plain(svc, no.pkg));
+            svc.panel.end("Blocked: " + no.brief + (show ? " · " + what : ""), false);
             return err(no.text);
         }
         Result r = wrongApp(name, in);
@@ -509,8 +509,8 @@ public final class DeviceTools {
                     return act(in, o, false);
                 }
                 case "open_url": {
-                    // Allowed apps: open the link in an allowed app (check() already refused when there is none).
-                    String via = AllowedApps.urlPackage(svc, in.getString("url"), AllowedApps.get(svc));
+                    // Permissions: open the link in an enabled app (check() already refused when there is none).
+                    String via = Perms.urlPackage(svc, in.getString("url"), Perms.load(svc).apps);
                     PilotService.Outcome o = outcome(svc.openUrl(in.getString("url"), via), "Opened");
                     if (o.ok) svc.waitForIdle(400, 500, 4000);
                     return act(in, o, false);
@@ -621,6 +621,9 @@ public final class DeviceTools {
 
     /** Close any listed popup that is on screen (whole-label match, clickable items only). */
     private void dismissPopups(List<String> labels, StringBuilder log) {
+        if (labels.isEmpty()) return;
+        Perms.Refusal no = Perms.tapNow(svc);      // Permissions: no tapping in an app (or with Tap) that is off
+        if (no != null) { log.append("   popups not checked: ").append(no.brief).append('\n'); return; }
         for (String l : labels) {
             for (android.view.accessibility.AccessibilityNodeInfo n : svc.findNodes(l, "", true)) {
                 android.view.accessibility.AccessibilityNodeInfo p = n.getParent();
@@ -671,7 +674,7 @@ public final class DeviceTools {
                 dismissPopups(o.dismiss, r.log);
                 long s0 = SystemClock.uptimeMillis();
                 Result res;
-                AllowedApps.Refusal hidden = n.equals("stop_if") ? AllowedApps.readBlocked(svc) : null;
+                Perms.Refusal hidden = n.equals("stop_if") ? Perms.readBlocked(svc) : null;
                 if (hidden != null) {
                     res = err(hidden.text);
                 } else if (n.equals("stop_if")) {
@@ -942,7 +945,7 @@ public final class DeviceTools {
     private static final class Observed { String text; byte[] jpeg; }
 
     private Observed view(boolean full, String labels) {
-        AllowedApps.Refusal hidden = AllowedApps.readBlocked(svc);
+        Perms.Refusal hidden = Perms.readBlocked(svc);
         if (hidden != null) {
             // An action can end in an app that is not allowed (Back, a link): its screen is not read.
             Observed v = new Observed();
@@ -1053,6 +1056,8 @@ public final class DeviceTools {
             if (f.isEmpty()) return err("Nothing matching that is on screen.");
             n = f.get(0);
         }
+        // Safety rule: a password or PIN field is never read out, whoever asks.
+        if (n.isPassword()) return err("This is a password or PIN field; Phone Pilot never reads those out.");
         CharSequence t = n.getText();
         if (t == null || t.length() == 0) t = n.getContentDescription();
         String text = t == null ? "" : t.toString();

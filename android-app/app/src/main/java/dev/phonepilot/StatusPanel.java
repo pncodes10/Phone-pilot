@@ -235,9 +235,10 @@ final class StatusPanel {
     long askAgeMs() { return SystemClock.uptimeMillis() - askStart; }
 
     /**
-     * Allowed apps: a command was refused in (or for) an app the user has not allowed. Shows "Let Claude
-     * control <label>?" with Allow and Not now. Only a tap on the card adds the app; Claude's own gestures
-     * can't reach it (the card ignores touches while one runs, and no tool can tap overlays).
+     * Permissions: a command was refused in (or for) an app that is off. Shows "Let Claude control <label>?" with
+     * Allow and Not now. Allow opens Phone Pilot's Permissions screen, which asks to confirm and for the
+     * fingerprint or screen lock before it adds the app. Claude's own gestures can't reach the card (it ignores
+     * touches while one runs, and no tool can read or tap overlays or Phone Pilot's screens).
      */
     void offerAllow(String pkg, String label) {
         if (pkg == null || pkg.equals(allowPkg)) return;
@@ -251,8 +252,14 @@ final class StatusPanel {
         String pkg = allowPkg;
         if (pkg == null || passThrough) return;
         if (yes) {
-            AllowedApps.add(svc, pkg);
-            Log.add("The user allowed " + allowLabel + " (" + pkg + ") on the phone.");
+            Log.add("The user tapped Allow for " + allowLabel + " (" + pkg + "); asking to confirm.");
+            try {
+                svc.startActivity(new Intent(svc, PermissionsActivity.class)
+                        .putExtra(PermissionsActivity.EXTRA_ALLOW, pkg)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            } catch (Exception e) {
+                Log.add("Could not open Permissions: " + e);
+            }
         } else {
             Log.add("The user chose Not now for " + allowLabel + " (" + pkg + ").");
         }
@@ -731,11 +738,11 @@ final class StatusPanel {
         box.setBackground(bg);
         box.setElevation(dp(6));
 
-        TextView title = text("Phone Pilot · Allowed apps", 12, MUTED, false);
+        TextView title = text("Phone Pilot · Permissions", 12, MUTED, false);
         allowText = text("", 16, Color.WHITE, true);
         allowText.setSingleLine(false);
         allowText.setMaxLines(2);
-        TextView sub = text("Claude asked to use this app, which is blocked. You can change this later in Phone Pilot > Allowed apps.",
+        TextView sub = text("Claude asked to use this app, which is off. Allow asks you to confirm with your fingerprint or screen lock. You can change it later in Phone Pilot > Permissions.",
                 12, MUTED, false);
         sub.setSingleLine(false);
         sub.setMaxLines(3);
@@ -774,7 +781,7 @@ final class StatusPanel {
         allowLp.y = dp(72);          // above the navigation bar
         if (passThrough) allowLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try { wm().addView(box, allowLp); allowCard = box; }
-        catch (Exception e) { Log.add("Allowed apps card failed: " + e); }
+        catch (Exception e) { Log.add("Permissions card failed: " + e); }
     }
 
     private void removeView(View v) {

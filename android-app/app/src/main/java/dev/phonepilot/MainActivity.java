@@ -214,21 +214,24 @@ public class MainActivity extends Activity {
         bridgeCard = bc;
         root.addView(bc, margins(-1, 10));
 
-        // ---- allowed apps (every app starts blocked; only this screen and the Allow card change it)
+        // ---- permissions (every app starts off; only the Permissions screen changes them)
         LinearLayout ac = card();
         LinearLayout at = new LinearLayout(this);
         at.setOrientation(LinearLayout.VERTICAL);
-        TextView al = text("ALLOWED APPS", 11, MUTED, false);
+        TextView al = text("PERMISSIONS", 11, MUTED, false);
         al.setLetterSpacing(0.08f);
         allowedValue = text("", 15, TEXT, false);
         at.addView(al);
         at.addView(allowedValue);
         ac.addView(at, new LinearLayout.LayoutParams(0, -2, 1f));
-        ac.addView(pill("Choose", new Runnable() { @Override public void run() { allowedSheet(); } }));
+        final Runnable openPerms = new Runnable() { @Override public void run() {
+            startActivity(new Intent(MainActivity.this, PermissionsActivity.class));
+        } };
+        ac.addView(pill("Open", openPerms));
         ac.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { allowedSheet(); }
+            @Override public void onClick(View v) { openPerms.run(); }
         });
-        ac.setContentDescription("Allowed apps");
+        ac.setContentDescription("Permissions");
         root.addView(ac, margins(-1, 10));
 
         // ---- activity
@@ -358,8 +361,7 @@ public class MainActivity extends Activity {
 
         codeValue.setText(shortCode());
         bridgeCard.setVisibility(bridge ? View.VISIBLE : View.GONE);
-        String allowed = AllowedApps.summary(this);
-        allowedValue.setText(allowed.startsWith("none") ? "Allowed apps: " + allowed : allowed);
+        allowedValue.setText(Perms.summary(this));
         if (bridge) bridgeValue.setText(bridgeUrl());
 
         feed.removeAllViews();
@@ -556,132 +558,6 @@ public class MainActivity extends Activity {
         } }), margins(-1, 10));
         box.addView(button("Done", true, new Runnable() { @Override public void run() { dismissSheet(); } }), margins(-1, 10));
         showSheet(box, null);
-    }
-
-    /** One launchable app in the Allowed apps picker. */
-    private static final class AppRow {
-        final String pkg, label;
-        android.graphics.drawable.Drawable icon;
-        AppRow(String pkg, String label) { this.pkg = pkg; this.label = label; }
-    }
-
-    /**
-     * Allowed apps picker: every launchable app with its icon and a checkbox, sorted by name, with a search
-     * box. Every app starts blocked; each tick is saved at once. Only this screen (and the Allow card)
-     * changes the list: no tool can.
-     */
-    private void allowedSheet() {
-        LinearLayout box = sheet("Allowed apps",
-                "Every app starts blocked. Switch on the apps Claude may read and control through Phone Pilot; "
-                + "everything else is refused. Phone Pilot itself, the home screen (reading only), install and "
-                + "permission dialogs always work.");
-        final java.util.Set<String> chosen = AllowedApps.get(this);
-        final TextView count = text("", 13, ACCENT, true);
-        count.setPadding(0, dp(10), 0, 0);
-        box.addView(count);
-        final Runnable showCount = new Runnable() { @Override public void run() {
-            count.setText(chosen.isEmpty() ? "No app allowed yet" : chosen.size() + (chosen.size() == 1 ? " app allowed" : " apps allowed"));
-        } };
-        showCount.run();
-        final EditText search = field(box, "Search", "", "App name or package", InputType.TYPE_CLASS_TEXT);
-
-        final List<AppRow> all = new java.util.ArrayList<>();
-        final List<AppRow> shown = new java.util.ArrayList<>();
-        final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
-            @Override public int getCount() { return shown.size(); }
-            @Override public Object getItem(int i) { return shown.get(i); }
-            @Override public long getItemId(int i) { return i; }
-            @Override public View getView(int i, View v, ViewGroup parent) {
-                if (v == null) {
-                    LinearLayout r = new LinearLayout(MainActivity.this);
-                    r.setGravity(Gravity.CENTER_VERTICAL);
-                    r.setPadding(dp(8), dp(8), dp(4), dp(8));
-                    android.widget.ImageView icon = new android.widget.ImageView(MainActivity.this);
-                    r.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
-                    LinearLayout t = new LinearLayout(MainActivity.this);
-                    t.setOrientation(LinearLayout.VERTICAL);
-                    t.setPadding(dp(12), 0, dp(8), 0);
-                    t.addView(text("", 15, TEXT, false));
-                    t.addView(text("", 11, MUTED, false));
-                    r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-                    android.widget.CheckBox cb = new android.widget.CheckBox(MainActivity.this);
-                    cb.setClickable(false);
-                    cb.setFocusable(false);
-                    r.addView(cb);
-                    v = r;
-                }
-                AppRow a = shown.get(i);
-                LinearLayout r = (LinearLayout) v;
-                if (a.icon == null) {
-                    try { a.icon = getPackageManager().getApplicationIcon(a.pkg); }
-                    catch (Exception e) { a.icon = new ColorDrawable(Color.TRANSPARENT); }
-                }
-                ((android.widget.ImageView) r.getChildAt(0)).setImageDrawable(a.icon);
-                LinearLayout t = (LinearLayout) r.getChildAt(1);
-                ((TextView) t.getChildAt(0)).setText(a.label);
-                ((TextView) t.getChildAt(1)).setText(a.pkg);
-                android.widget.CheckBox cb = (android.widget.CheckBox) r.getChildAt(2);
-                cb.setChecked(chosen.contains(a.pkg));
-                r.setContentDescription(a.label + (chosen.contains(a.pkg) ? ", allowed" : ", blocked"));
-                return v;
-            }
-        };
-        final Runnable filter = new Runnable() { @Override public void run() {
-            String f = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-            shown.clear();
-            for (AppRow a : all)
-                if (f.isEmpty() || a.label.toLowerCase(Locale.ROOT).contains(f) || a.pkg.toLowerCase(Locale.ROOT).contains(f)) shown.add(a);
-            adapter.notifyDataSetChanged();
-        } };
-        search.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
-            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
-            @Override public void afterTextChanged(android.text.Editable e) { filter.run(); }
-        });
-
-        final android.widget.ListView list = new android.widget.ListView(this);
-        list.setAdapter(adapter);
-        list.setDivider(new ColorDrawable(BORDER));
-        list.setDividerHeight(1);
-        list.setNestedScrollingEnabled(true);
-        list.setBackground(round(FIELD, dp(12)));
-        list.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
-            @Override public void onItemClick(android.widget.AdapterView<?> p, View v, int i, long id) {
-                AppRow a = shown.get(i);
-                if (!chosen.remove(a.pkg)) chosen.add(a.pkg);
-                AllowedApps.set(MainActivity.this, chosen);
-                showCount.run();
-                adapter.notifyDataSetChanged();
-                refresh();
-            }
-        });
-        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5));
-        ll.topMargin = dp(12);
-        box.addView(list, ll);
-        box.addView(button("Done", true, new Runnable() { @Override public void run() { dismissSheet(); } }), margins(-1, 14));
-        showSheet(box, null);
-
-        // Labels load off the main thread (a few hundred apps can take a moment).
-        new Thread(new Runnable() { @Override public void run() {
-            PackageManager pm = getPackageManager();
-            Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            final List<AppRow> rows = new java.util.ArrayList<>();
-            java.util.Set<String> seen = new java.util.HashSet<>();
-            for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
-                String pkg = ri.activityInfo.packageName;
-                if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
-                CharSequence l = ri.activityInfo.applicationInfo.loadLabel(pm);
-                rows.add(new AppRow(pkg, l == null ? pkg : l.toString()));
-            }
-            Collections.sort(rows, new java.util.Comparator<AppRow>() {
-                @Override public int compare(AppRow a, AppRow b) { return a.label.compareToIgnoreCase(b.label); }
-            });
-            main.post(new Runnable() { @Override public void run() {
-                all.clear();
-                all.addAll(rows);
-                filter.run();
-            } });
-        } }, "allowed-apps").start();
     }
 
     private void logSheet() {
