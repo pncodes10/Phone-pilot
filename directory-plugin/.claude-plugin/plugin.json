@@ -2,7 +2,7 @@
   "name": "phone-pilot",
   "displayName": "Phone Pilot",
   "version": "0.19.0",
-  "description": "Tips and a skill for letting Claude drive and test apps on your Android phone with the Phone Pilot app. The phone tools come from the Phone Pilot server, set up from the GitHub page.",
+  "description": "Let Claude open, tap through and test the apps you're building on your own Android phone. This skill teaches Claude to drive the open-source Phone Pilot app well; the phone's tools come from the Phone Pilot server (setup on GitHub).",
   "author": {
     "name": "pncodes10",
     "url": "https://github.com/pncodes10"
@@ -14,8 +14,11 @@
     "android",
     "phone",
     "testing",
-    "mcp",
+    "app testing",
     "automation"
   ],
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "privacyPolicyUrl": "https://pncodes10.github.io/Phone-pilot/PRIVACY.html",
+  "supportUrl": "https://github.com/pncodes10/Phone-pilot/issues",
+  "documentationUrl": "https://github.com/pncodes10/Phone-pilot#readme"
 }
