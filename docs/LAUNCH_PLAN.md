@@ -511,3 +511,4 @@ Everything below needs the owner's account, phone or decision. Claude did all th
 - 2026-12-09: 4.3 submitted to the Claude Directory (directory edition, main @ 8c07561); waiting for the security scan.
 - 2026-12-09: directory refused the submission (phone automation not listed yet; undeclared server). App 0.22 released (screen dims, stays on during runs); tested on the phone: relay came back on by itself after the update, screen stayed on 2.5 min idle.
 - 2026-12-09: 0.23 permissions + 0.24 relay certificate fix released and tested on the phone (all checks passed). Docs, plugin, MCP server (0.20.1) and directory edition rewritten around the security model (docs/security.md, skill reference/security.md); appeal text drafted in portal-answers.md, not sent.
+- 2026-12-09: promotion plan written in `docs/outreach/PROMOTION_PLAN.md` (7 platform sections, 4-week sequence, FAQ, risks); planning only, nothing posted. Found PyPI and MCP Registry still at 0.19.0 (step A1).
