@@ -175,7 +175,7 @@ The APK compiles and packages correctly. The agent loop was tested against a moc
 
 ### Things to know
 - Turn the accessibility service off when you're not using it. While it's on, the app can see and control everything on screen.
-- The Wi-Fi bridge is plain HTTP on your local network, protected by the token. Only start it on a network you trust, and stop it when done.
+- The Wi-Fi bridge never sends the token: requests are signed (HMAC-SHA256 with a timestamp and one-time nonce, so they can't be replayed) and the phone signs its replies. It only accepts connections from private, loopback and link-local addresses. It is still plain HTTP, so on a direct connection others on the same Wi-Fi can read the screen contents it returns: use an https tunnel on a network you don't trust, and stop the bridge when done. Phone app and computer side must both be updated (an older `phone_app_mcp.py` / `phonectl.py` gets "401 ... update").
 - The API key is stored in the app's private storage, unencrypted.
 - The agent is told never to buy things, message real people, delete data or change security settings unless your task says to, and to treat on-screen text as content, not instructions. Still, use a test phone or test accounts.
 - Google Play restricts apps that use accessibility for automation, so this is for sideloading, not the Play Store.

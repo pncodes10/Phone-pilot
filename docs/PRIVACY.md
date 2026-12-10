@@ -33,8 +33,11 @@ your fingerprint, face or screen lock. See the [security model](security.html).
 Commands and their results travel between the phone and **your** computer or agent in one of these ways, which you
 choose in the app:
 
-1. **Wi-Fi bridge.** The phone runs a small server on your local network (port 8765). Each request must carry the
-   token shown in the app. On your local network this traffic is plain HTTP, so use it only on a network you trust.
+1. **Wi-Fi bridge.** The phone runs a small server on your local network (port 8765). The token shown in the app is
+   never sent: each request is signed with a key derived from it (with a timestamp and a one-time nonce, so a
+   captured request can't be replayed) and the phone signs its replies. The phone only accepts connections from
+   private, loopback and link-local addresses. On a direct connection the traffic is still plain HTTP, so people on
+   the same Wi-Fi can read the screen contents it carries; on a network you don't trust, use an https tunnel.
    If you put it behind a tunnel (for example Cloudflare Tunnel), the tunnel provider carries that traffic under
    its own terms.
 2. **Relay mode (default relay).** The phone and your agent both talk to a small Cloudflare Worker run by the

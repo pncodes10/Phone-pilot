@@ -23,7 +23,7 @@ What to expect:
 
 ## In scope
 
-- **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge, relay mode, pairing and its expiry,
+- **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge (signed requests, replay protection, source-address limits), relay mode, pairing and its expiry,
   Permissions (apps, actions, installing, websites, notifications, always-blocked areas, biometric confirmation), app guard,
   the in-app updater, saved scripts.
 - **Relay** (`relay-worker/`): the Cloudflare Worker that forwards encrypted messages between the agent and the phone.

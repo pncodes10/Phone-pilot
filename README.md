@@ -69,7 +69,7 @@ Python 3.9+. Config examples: [`PYPI.md`](PYPI.md). From a checkout: `python3 ph
 `PHONE_PAIRING` set, one command per action (or `python3 phonectl.py` from a checkout).
 
 The pairing code and the bridge token work like passwords: anyone who has one can control the phone while relay mode
-or the bridge is on. Codes expire after 24 hours; **Forget this computer** in the app cuts one off at once.
+or the bridge is on (the bridge token itself is never sent over the network; requests are signed with it). Codes expire after 24 hours; **Forget this computer** in the app cuts one off at once.
 
 ## Try it
 
@@ -112,8 +112,8 @@ Ask your agent things like:
     ([`relay-worker/`](relay-worker/README.md)). Messages are encrypted with AES-256-GCM using the pairing code, so
     the relay cannot read them; it keeps them only in memory until delivered. You can run your own relay or an ntfy
     server instead.
-  - **Wi-Fi bridge:** the phone on your local network (`http://PHONE-IP:8765`, plain HTTP with a token), or a tunnel
-    address you set up.
+  - **Wi-Fi bridge:** the phone on your local network (`http://PHONE-IP:8765`; the token is never sent, requests are signed, but the traffic is plain HTTP, so use a tunnel on
+    untrusted networks), or a tunnel address you set up.
   - **Updates:** the app checks `github.com/pncodes10/Phone-pilot/releases` when opened and downloads new releases
     from there (can be turned off in the app).
   - **Installing builds:** the link you or your agent give to `install_apk`.

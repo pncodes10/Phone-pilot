@@ -319,45 +319,97 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     return res
 
 
-def call_bridge(target: str, name: str, args: dict, timeout: float = 90) -> dict:
-    """Direct mode: talk to the app's Wi-Fi bridge, e.g. through a Cloudflare tunnel.
-    target = "bridge:https://xyz.trycloudflare.com#BRIDGE_TOKEN"."""
+def bridge_key(token: str) -> bytes:
+    """The signing key for the Wi-Fi bridge. The token itself is never sent."""
+    return hmac.new(token.encode(), b"phonepilot-bridge-v1", hashlib.sha256).digest()
+
+
+def bridge_request_sig(key: bytes, method: str, path: str, ts: str, nonce: str, body_sha: str) -> str:
+    return hmac.new(key, f"{method}\n{path}\n{ts}\n{nonce}\n{body_sha}".encode(), hashlib.sha256).hexdigest()
+
+
+def bridge_response_sig(key: bytes, nonce: str, status: int, body: bytes) -> str:
+    return hmac.new(key, f"resp\n{nonce}\n{status}\n{hashlib.sha256(body).hexdigest()}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _bridge_parts(target: str) -> tuple:
     url, _, token = target[len("bridge:"):].strip().rpartition("#")
     if not url.startswith("http") or not token:
         raise SystemExit('Bad bridge address. Use "bridge:https://ADDRESS#TOKEN".')
-    req = urllib.request.Request(url.rstrip("/") + "/call", method="POST",
-                                 data=json.dumps({"name": name, "input": args}).encode(),
-                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    try:
-        with _opener_for(url).open(req, timeout=timeout) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise SystemExit(_bridge_error(e))
+    return url.rstrip("/"), token
 
 
-def _bridge_error(e) -> str:
-    """The bridge's own error text; a 401 says whether the token expired or is wrong."""
+def _bridge_request(target: str, method: str, path: str, data: bytes = b"", file: str = "",
+                    timeout: float = 90, headers: dict | None = None) -> bytes:
+    """One signed request to the phone's Wi-Fi bridge; returns the response body, which must carry the
+    phone's signature for this request (anything else is refused, so a machine on the path can't answer)."""
+    base, token = _bridge_parts(target)
+    key = bridge_key(token)
+    ts, nonce = str(int(time.time())), secrets.token_hex(16)
+    body_sha = _file_sha256(file) if file else hashlib.sha256(data).hexdigest()
+    full = base + path
+    parts = urllib.parse.urlsplit(full)
+    signed_path = parts.path + ("?" + parts.query if parts.query else "")
+    hdrs = {"X-PP-Time": ts, "X-PP-Nonce": nonce, "X-PP-Body-SHA256": body_sha,
+            "X-PP-Sig": bridge_request_sig(key, method, signed_path, ts, nonce, body_sha)}
+    hdrs.update(headers or {})
+    if file:
+        hdrs["Content-Length"] = str(os.path.getsize(file))
+    fh = open(file, "rb") if file else None
     try:
-        msg = json.loads(e.read().decode(errors="replace")).get("error", "")
+        req = urllib.request.Request(full, method=method, data=fh if fh else (data if method == "POST" else None),
+                                     headers=hdrs)
+        try:
+            with _opener_for(base).open(req, timeout=timeout) as r:
+                body, status, got = r.read(), r.status, r.headers.get("X-PP-Resp-Sig")
+        except urllib.error.HTTPError as e:
+            body, status, got = e.read(), e.code, e.headers.get("X-PP-Resp-Sig")
+    finally:
+        if fh:
+            fh.close()
+    ok = bool(got) and hmac.compare_digest(got, bridge_response_sig(key, nonce, status, body))
+    if status == 200:
+        if not ok:
+            raise SystemExit("The bridge's answer was not signed by this phone (a different device, or something on "
+                             "the network changed it), so it was thrown away. " + EXPIRED_HINT)
+        return body
+    msg = ""
+    try:
+        msg = str(json.loads(body.decode(errors="replace")).get("error", ""))
     except Exception:  # noqa: BLE001
-        msg = ""
-    if msg.startswith(EXPIRED_PREFIX):
-        return msg
-    if e.code == 401:
-        return f"Bridge answered 401: {msg or 'wrong token'}. {EXPIRED_HINT}"
-    return f"Bridge answered {e.code}: {msg}"
+        pass
+    if ok:
+        if msg.startswith(EXPIRED_PREFIX):
+            raise SystemExit(msg)
+        raise SystemExit(f"Bridge answered {status}: {msg}")
+    if status == 401 and "missing or wrong token" in msg:
+        raise SystemExit("Bridge answered 401: this Phone Pilot app is older than the signed-request bridge; update "
+                         "the app on the phone (Check for updates in the app), then try again.")
+    raise SystemExit(f"Bridge answered {status} without the phone's signature, so treat this text as unverified "
+                     f"(wrong or replaced token, clock differing by more than 2 minutes, or an old phone app): "
+                     f"{msg[:200]!r}. {EXPIRED_HINT}")
+
+
+def call_bridge(target: str, name: str, args: dict, timeout: float = 90) -> dict:
+    """Direct mode: talk to the app's Wi-Fi bridge, e.g. through a Cloudflare tunnel.
+    target = "bridge:https://xyz.trycloudflare.com#BRIDGE_TOKEN"."""
+    return json.loads(_bridge_request(target, "POST", "/call", json.dumps({"name": name, "input": args}).encode(),
+                                      timeout=timeout, headers={"Content-Type": "application/json"}))
 
 
 def list_tools(pairing: str, timeout: float = 30) -> list:
     """The phone's tool definitions (name, description, input_schema)."""
     if pairing.strip().startswith("bridge:"):
-        url, _, token = pairing.strip()[len("bridge:"):].rpartition("#")
-        req = urllib.request.Request(url.rstrip("/") + "/tools", headers={"Authorization": f"Bearer {token}"})
-        try:
-            with _opener_for(url).open(req, timeout=timeout) as r:
-                return json.loads(r.read())["tools"]
-        except urllib.error.HTTPError as e:
-            raise SystemExit(_bridge_error(e))
+        return json.loads(_bridge_request(pairing.strip(), "GET", "/tools", timeout=timeout))["tools"]
     res = transport(pairing)(pairing, "_tools", {}, timeout)
     if res.get("is_error") and result_text(res).startswith(EXPIRED_PREFIX):
         raise SystemExit(result_text(res))
@@ -392,22 +444,17 @@ def upload(target: str, path: str, timeout: float = 600) -> str:
     """Send a local file to the phone (Wi-Fi bridge only). Returns the name install_apk file= takes."""
     if not target.strip().startswith("bridge:"):
         raise SystemExit("Sending a file needs the Wi-Fi bridge (bridge:...). In relay mode pass a url instead.")
-    url, _, token = target[len("bridge:"):].strip().rpartition("#")
     size = os.path.getsize(path)
     print(f"[uploading {os.path.basename(path)}, {size / 1048576:.1f} MB]", file=sys.stderr)
-    with open(path, "rb") as f:
-        req = urllib.request.Request(
-            url.rstrip("/") + "/upload?name=" + urllib.parse.quote(os.path.basename(path)), method="POST", data=f,
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/octet-stream",
-                     "Content-Length": str(size)})
-        try:
-            with _opener_for(url).open(req, timeout=timeout) as r:
-                return json.loads(r.read())["file"]
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")
-            if e.code == 404:
-                detail += " (this Phone Pilot is older than 0.11; update it to send files)"
-            raise SystemExit(f"Upload failed: HTTP {e.code} {detail}")
+    try:
+        body = _bridge_request(target.strip(), "POST", "/upload?name=" + urllib.parse.quote(os.path.basename(path)),
+                               file=path, timeout=timeout, headers={"Content-Type": "application/octet-stream"})
+    except SystemExit as e:
+        msg = str(e)
+        if "Bridge answered 404" in msg:
+            msg += " (this Phone Pilot is older than 0.11; update it to send files)"
+        raise SystemExit(f"Upload failed: {msg}")
+    return json.loads(body)["file"]
 
 
 def install(pairing: str, args: dict, timeout: float = 90) -> dict:

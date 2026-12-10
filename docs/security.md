@@ -23,7 +23,13 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 - **Forget this computer** cancels the current code immediately.
 - Over the relay, every message is **end-to-end encrypted (AES-256-GCM)** with the code. The relay
   (a Cloudflare Worker, [source](https://github.com/pncodes10/Phone-pilot/tree/main/relay-worker)) only forwards
-  ciphertext and stores nothing. The Wi-Fi bridge stays on your local network and needs a token.
+  ciphertext and stores nothing. The Wi-Fi bridge never sends the token:
+  each request is signed with a key derived from it (HMAC-SHA256, with a timestamp and a one-time nonce, so a captured
+  request can't be replayed), and the phone signs its answers. The phone accepts connections only from private,
+  loopback and link-local addresses (home and office networks, 100.64.0.0/10 VPN ranges, `fe80::` and `fc00::/7`)
+  and drops all others. The bridge is plain HTTP, so on a direct Wi-Fi connection (no tunnel) anyone on the same
+  network can still read the screen contents it returns. On a network you don't trust, put it behind an https
+  tunnel.
 
 ## 3. Permissions you control on the phone
 
