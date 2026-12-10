@@ -68,6 +68,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Log.init(this);
+        // This screen shows the pairing code and the bridge token: keep it out of screenshots, screen recordings
+        // and the recent-apps thumbnail.
+        getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE);
         prefs = getSharedPreferences("pilot", MODE_PRIVATE);
         Pairing.ensure(this);       // codes expire 24 h after they are made; older codes count as made now
         // Android 13+: needed for the "Claude needs you" notification (ring and vibrate).
@@ -831,7 +836,13 @@ public class MainActivity extends Activity {
 
     private void copy(String label, String value) {
         ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText(label, value));
+        ClipData clip = ClipData.newPlainText(label, value);
+        // Keeps the keyboard's clipboard preview and Android 13+'s copy overlay from showing the secret (a harmless
+        // extra on older Android versions).
+        android.os.PersistableBundle extras = new android.os.PersistableBundle();
+        extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+        clip.getDescription().setExtras(extras);
+        cm.setPrimaryClip(clip);
     }
 
     // ------------------------------------------------------------------ view helpers

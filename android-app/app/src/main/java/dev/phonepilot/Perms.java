@@ -479,14 +479,29 @@ final class Perms {
     /** What Phone Pilot may do on the home screen when Permissions > Home screen is on. Never taps. */
     private static final Set<String> HOME_OK = new HashSet<>(Arrays.asList("drag", "swipe", "scroll", "scroll_to"));
 
-    /** A drag that starts or ends in the top 12% of the screen is where launchers put Remove / Uninstall. */
+    /**
+     * On the home screen a drag, swipe or scroll may not start or end in the top 12% of the screen (where launchers
+     * show Remove and Uninstall), and a swipe held longer than the long-press time would pick an icon up and drag it,
+     * so it must be a drag (which has this guard).
+     */
     private static Refusal homeTopZone(PilotService svc, String name, JSONObject in) {
-        if (!name.equals("drag")) return null;
         int limit = (int) (svc.realMetrics().heightPixels * 0.12f);
-        if (in.optInt("y1", limit) < limit || in.optInt("y2", limit) < limit)
-            return new Refusal(ALWAYS + "on the home screen a drag may not start or end in the top 12% of the screen, "
-                    + "where launchers show Remove and Uninstall. Nothing was done. Drop the icon lower down." + TAIL,
-                    "home screen: no drops at the top", null);
+        int y1 = Integer.MAX_VALUE, y2 = Integer.MAX_VALUE;
+        if (name.equals("drag") || name.equals("swipe")) {
+            y1 = in.optInt("y1", limit);
+            y2 = in.optInt("y2", limit);
+        } else if (name.equals("scroll") || name.equals("scroll_to")) {
+            int[] ys = svc.scrollEnds(in.optString("direction", name.equals("scroll_to") ? "down" : ""));
+            if (ys != null) { y1 = ys[0]; y2 = ys[1]; }
+        } else return null;
+        if (y1 < limit || y2 < limit)
+            return new Refusal(ALWAYS + "on the home screen a " + name + " may not start or end in the top 12% of the "
+                    + "screen, where launchers show Remove and Uninstall. Nothing was done. Keep it lower down." + TAIL,
+                    "home screen: no gestures at the top", null);
+        if (name.equals("swipe") && in.optInt("duration_ms", 300) > android.view.ViewConfiguration.getLongPressTimeout())
+            return new Refusal(ALWAYS + "on the home screen a swipe longer than " + android.view.ViewConfiguration.getLongPressTimeout()
+                    + " ms would pick an icon up and drag it. Nothing was done. Use drag to move an icon (it keeps clear "
+                    + "of the top of the screen), or a shorter swipe." + TAIL, "home screen: use drag for slow swipes", null);
         return null;
     }
 
@@ -582,10 +597,14 @@ final class Perms {
     }
 
     /**
-     * Best effort: the package installer also shows the uninstall confirmation. It is recognised by an "uninstall"
-     * word (English) or an id with "uninstall" in it on screen.
+     * Best effort: the package installer also shows the uninstall confirmation. Recognised, in order, by the window
+     * class the installer announced (UninstallerActivity, UninstallAlertDialogFragment: any language), by the
+     * installer being in front while no install_apk job of ours is running (so it isn't ours to use), and by an
+     * "uninstall" word (English) or an id with "uninstall" in it on screen.
      */
     private static boolean uninstallDialog(PilotService svc, String pkg) {
+        if (svc.uninstallClass) return true;
+        if (pkg.endsWith(".packageinstaller") && !svc.installer.running()) return true;
         try {
             for (AccessibilityWindowInfo w : svc.getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot();

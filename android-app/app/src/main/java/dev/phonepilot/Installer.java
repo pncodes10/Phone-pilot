@@ -115,6 +115,12 @@ final class Installer {
 
     // ------------------------------------------------------------------ tool entry
 
+    /** True while an install_apk job of ours is running (it may then be the one using the system installer). */
+    boolean running() {
+        Job j = job;
+        return j != null && j.result == null && !j.cancelled;
+    }
+
     /** Ends the install that is running, if any: it abandons the session and deletes its files. Never blocks. */
     void cancel(String why) {
         Job j = job;

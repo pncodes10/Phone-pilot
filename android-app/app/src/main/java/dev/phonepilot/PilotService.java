@@ -77,6 +77,7 @@ public class PilotService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
+        Log.init(this);
         panel.register();
         Log.add("Accessibility service connected.");
         Pairing.ensure(this);        // codes from before expiry existed count as made now
@@ -137,11 +138,22 @@ public class PilotService extends AccessibilityService {
             String p = pkg.toString();
             if (!p.equals(fgPkg)) { fgPkg = p; main.post(syncAwakeView); panel.onForeground(p); }
             // Recents / Overview: remember when it opens, forget it when an app comes to the front.
+            // Which installer screen is up: the uninstall confirmation is recognised by its class name, in any language.
+            if (p.endsWith(".packageinstaller")) {
+                String cn = event.getClassName() == null ? "" : event.getClassName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (cn.contains("uninstall")) uninstallClass = true;
+                else if (cn.contains("install")) uninstallClass = false;
+            } else if (!p.equals("com.android.systemui") && !p.equals("android") && !p.endsWith(".permissioncontroller")) {
+                uninstallClass = false;
+            }
             boolean sys = p.equals("com.android.systemui") || Perms.launcher(this, p);
             if (sys && ScreenGuard.looksLikeRecents(event.getClassName())) recents = true;
             else if (!sys && !p.equals("android")) recents = false;
         }
     }
+
+    /** The system package installer last announced an uninstall screen (by class name, so not language dependent). */
+    volatile boolean uninstallClass;
 
     private volatile boolean recents;      // Android's Recents (overview) screen is probably showing
 
@@ -909,16 +921,28 @@ public class PilotService extends AccessibilityService {
      * that starts on a key types it).
      */
     public String scroll(String direction) {
-        Rect a = scrollArea();
+        int[] g = scrollGesture(direction, scrollArea());
+        if (g == null) return "direction must be up, down, left or right";
+        return swipe(g[0], g[1], g[2], g[3], g[4]);
+    }
+
+    /** {x1, y1, x2, y2, ms} of the swipe scroll(direction) makes in this area, or null for a bad direction. */
+    private static int[] scrollGesture(String direction, Rect a) {
         int w = a.width(), h = a.height();
         int cx = a.centerX(), cy = a.centerY();
         switch (direction.toLowerCase(Locale.US)) {
-            case "down":  return swipe(cx, a.top + (int) (h * 0.80), cx, a.top + (int) (h * 0.25), 350);  // reveal content below
-            case "up":    return swipe(cx, a.top + (int) (h * 0.25), cx, a.top + (int) (h * 0.80), 350);
-            case "left":  return swipe(a.left + (int) (w * 0.20), cy, a.left + (int) (w * 0.80), cy, 300);
-            case "right": return swipe(a.left + (int) (w * 0.80), cy, a.left + (int) (w * 0.20), cy, 300);
-            default: return "direction must be up, down, left or right";
+            case "down":  return new int[]{cx, a.top + (int) (h * 0.80), cx, a.top + (int) (h * 0.25), 350};  // reveal content below
+            case "up":    return new int[]{cx, a.top + (int) (h * 0.25), cx, a.top + (int) (h * 0.80), 350};
+            case "left":  return new int[]{a.left + (int) (w * 0.20), cy, a.left + (int) (w * 0.80), cy, 300};
+            case "right": return new int[]{a.left + (int) (w * 0.80), cy, a.left + (int) (w * 0.20), cy, 300};
+            default: return null;
         }
+    }
+
+    /** {start y, end y} of the swipe scroll(direction) would make right now, or null for a bad direction (guards). */
+    int[] scrollEnds(String direction) {
+        int[] g = scrollGesture(direction, scrollArea());
+        return g == null ? null : new int[]{g[1], g[3]};
     }
 
     private Rect scrollArea() {

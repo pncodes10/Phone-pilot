@@ -321,6 +321,24 @@ public final class DeviceTools {
      */
     public Result run(String name, JSONObject in) { return run(name, in, PAUSE_HOLD_MS); }
 
+    /** Tools that only look (or wait), so they may run while the phone is locked. */
+    private static final java.util.Set<String> READ_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
+            "get_screen", "screenshot", "list_apps", "wait", "wait_for", "wait_gone", "ask_user", "status", "get_text"));
+
+    /**
+     * For commands that arrive from another device (Wi-Fi bridge, relay): while the screen is locked or off, only
+     * read-only tools run (their answer says the phone is locked); everything else is refused with nothing done.
+     */
+    public Result runUnlocked(String name, JSONObject in) {
+        String problem = svc.screenProblem();
+        boolean readOnly = READ_ONLY.contains(name);
+        if (problem != null && !readOnly)
+            return new Result(problem + " Ask the user to unlock it; nothing was done.", null, true);
+        Result r = run(name, in);
+        if (problem != null && !r.isError) r = new Result("[" + problem + "]\n" + r.text, r.jpeg, false);
+        return r;
+    }
+
     public Result run(String name, JSONObject in, long holdMs) {
         try {
             switch (name) {
@@ -590,11 +608,6 @@ public final class DeviceTools {
     private static final java.util.Set<String> WHILE_SCRIPT = new java.util.HashSet<>(java.util.Arrays.asList(
             "status", "ask_user", "get_screen", "screenshot", "get_text", "list_apps"));
 
-    /** Labels dismiss= may never tap: they grant, pay, install, delete, send or agree to something. */
-    private static final String[] RISKY = {"allow", "install", "pay", "buy", "purchase", "subscribe", "delete",
-            "remove", "uninstall", "send", "confirm", "accept", "agree", "sign", "log in", "login", "grant",
-            "permit", "turn on", "enable", "update", "upgrade", "trust", "share", "erase", "reset", "format"};
-
     private static final class StepOpts {
         List<String> dismiss = new ArrayList<>();
         boolean keepGoing;
@@ -620,18 +633,22 @@ public final class DeviceTools {
     /** Stop button on the phone: a running saved script stops before its next step. */
     void cancelScript() { scriptCancel = true; }
 
+    /**
+     * dismiss= is an allowlist: only close/decline words (PopupWords.isSafe, in 14 languages) are accepted,
+     * and anything that grants, pays, installs, deletes, sends, agrees or answers "OK/yes" is refused too.
+     */
     private static List<String> dismissList(JSONArray a) {
         List<String> out = new ArrayList<>();
         for (int i = 0; a != null && i < a.length(); i++) {
             String l = a.optString(i, "").trim();
             if (l.isEmpty()) continue;
-            String low = l.toLowerCase(java.util.Locale.ROOT);
-            for (String r : RISKY)
-                if (low.contains(r)) throw new IllegalArgumentException("dismiss can't include \"" + l + "\": labels "
-                        + "that allow, pay, install, delete, send, accept or sign in are never tapped automatically. "
-                        + "Use an optional tap_text step if the task really needs it.");
-            if (low.equals("ok") || low.equals("yes")) throw new IllegalArgumentException("dismiss can't include \""
-                    + l + "\": it confirms whatever the dialog asks. Use an optional tap_text step instead.");
+            if (PopupWords.isRisky(l)) throw new IllegalArgumentException("dismiss can't include \"" + l + "\": labels "
+                    + "that allow, pay, install, delete, send, accept, confirm, answer OK/yes or sign in are never "
+                    + "tapped automatically. Use an optional tap_text step if the task really needs it.");
+            if (!PopupWords.isSafe(l)) throw new IllegalArgumentException("dismiss can't include \"" + l + "\": only "
+                    + "close or decline buttons (Close, Dismiss, No thanks, Not now, Later, Cancel, Skip, Got it, X "
+                    + "and their translations) are tapped automatically. Use an optional tap_text step for any "
+                    + "other label.");
             out.add(l);
         }
         return out;

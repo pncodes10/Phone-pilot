@@ -45,7 +45,7 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 |---|---|---|
 | **Apps** | Every app **off** | The agent can read and act only in apps you switch on. Elsewhere, every read and action is refused. A floating window of an app that is off (a chat bubble, a floating video, a chooser) is left out of what the agent reads, can't be matched or tapped by text, and is painted black in screenshots; a tap that would land on it is refused. Asking for an app that is off shows "Let the agent control <app>?" on the phone. |
 | **Actions** | On | Separate switches for tap, long press, swipe and scroll, drag (from app 0.25), typing, Back, Home, and Recents and other system buttons. |
-| **Home screen** (from app 0.25) | **Off** | Without it the home screen can neither be read nor acted on (its widgets and folders can show content from apps that are off). With it, it can be read, and the agent may drag, swipe and scroll there (for example to move icons). Taps, long presses and typing on it stay refused, and drags that start or end in the top 12% of the screen are refused. It changes your real layout: use a test phone or a spare page. |
+| **Home screen** (from app 0.25) | **Off** | Without it the home screen can neither be read nor acted on (its widgets and folders can show content from apps that are off). With it, it can be read, and its widgets are visible to the agent (your choice by turning it on), and the agent may drag, swipe and scroll there (for example to move icons). Taps, long presses and typing on it stay refused, drags, swipes and scrolls that start or end in the top 12% of the screen are refused, and so is a swipe held longer than the long-press time (it would pick an icon up). It changes your real layout: use a test phone or a spare page. |
 | **Installing apps** | **Off** | Installing builds and Android's install and permission dialogs. |
 | **Allowed websites** | **None** | Only the domains or links you list can be opened, and pages in browsers are checked against the list. |
 | **Notifications and quick settings** | **Off** | The notification shade (which can show one-time codes), quick-settings tiles, the lock screen and the power menu. |
@@ -53,6 +53,11 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 Changes are drafts until you tap **Save**, review the list of changes and confirm with your **fingerprint, face or
 screen lock**. No command can change permissions, and the phone does nothing for the agent while you are
 confirming.
+
+While the phone is locked or its screen is off, commands from the Wi-Fi bridge and the relay alike can only look
+(screen reads, screenshots, waits, status); anything that acts is refused with nothing done. The "Agent needs you"
+notification shows only a generic notice on the lock screen, the pairing code and bridge token are marked sensitive
+when copied to the clipboard, and Phone Pilot's own screen (which shows them) can't be screenshotted or recorded.
 
 ## 4. Always blocked
 These can't be switched on:
@@ -81,7 +86,7 @@ These can't be switched on:
 Some checks depend on how each phone and browser draws its screens. We say so rather than overstate them:
 - recognising the notification shade and system menus by their system windows;
 - reading a browser's address bar to check the website;
-- recognising uninstall screens by their (English) wording.
+- recognising uninstall screens (by the installer's window name and by the installer being open when no install of ours is running, in any language, plus English wording).
 
 Web pages shown inside other apps count as that app. A screenshot is painted black over windows of apps that are off, the status bar and notification windows while Notifications and quick settings is off, and password fields; if Android won't say which windows are on screen, no screenshot is taken. Details:
 [Safety limits](https://github.com/pncodes10/Phone-pilot#safety-limits).

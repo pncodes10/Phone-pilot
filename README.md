@@ -152,7 +152,7 @@ Ask your agent things like:
   - **Home screen (from app 0.25):** off by default. On, the agent may `drag`, swipe and scroll on the phone's home
     screen, for example to move icons into a new layout. Taps, long presses and typing there stay refused, because a
     tap would open an app that may be off, and a drag that starts or ends in the top 12% of the screen is refused
-    (launchers put Remove and Uninstall there). Off, the home screen can be neither read nor acted on. Rearranging changes your real
+    (launchers put Remove and Uninstall there; so are swipes and scrolls there and swipes held longer than the long-press time). Off, the home screen can be neither read nor acted on; on, its widgets are visible to the agent (your choice). Rearranging changes your real
     layout, so use a test phone or a spare home-screen page.
   - **Notifications and quick settings:** off by default. On, the agent may open the notification shade and read
     notifications (including one-time codes), use quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and
@@ -173,9 +173,10 @@ Ask your agent things like:
   - **Always blocked**, listed on the same screen: no typing into password or PIN fields, password fields never read
     out (screen reads show `••••`, `get_text` refuses them), no control of Phone Pilot itself or of Android's
     Settings (including links and `package:` addresses that open it), no uninstalling (no tool uninstalls; the
-    uninstall confirmation and items labelled "Uninstall" are refused, best effort, by English wording), Play Protect
-    warnings left to you, and popup closing that never taps allow, pay, install, delete, send, accept or sign-in
-    buttons.
+    uninstall confirmation is refused by its installer window name (any language) and the installer being open
+    without an install of ours running, and items labelled "Uninstall" by English wording; best effort), Play Protect
+    warnings left to you, and popup closing that only taps close or decline words (Close, Not now, Skip, Got it and
+    their translations in 13 other languages) and never allow, pay, install, delete, send, accept or sign-in buttons.
   - Refusals start with `Not an allowed app:`, `Action turned off:`, `Installing apps is turned off:`,
     `Website not allowed:`, `System interface turned off:`, `Always blocked:` or `Settings are being changed:`, say
     what to ask you, show on the status strip as "Blocked: ..." and go in the activity log.

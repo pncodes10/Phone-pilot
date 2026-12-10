@@ -237,18 +237,9 @@ public final class RemoteServer {
                     respond(s, 409, "{\"error\":\"the on-phone agent is running; stop it first\"}", k, nonce);
                     return;
                 }
-                Log.add("Remote: " + name + " " + input);
+                Log.add("Remote: " + name + " " + Log.keys(input));
                 svc.keepAwake();
-                String problem = svc.screenProblem();
-                boolean readOnly = name.equals("get_screen") || name.equals("screenshot")
-                        || name.equals("list_apps") || name.equals("wait")
-                        || name.equals("wait_for") || name.equals("wait_gone")
-                        || name.equals("ask_user") || name.equals("status") || name.equals("get_text");
-                DeviceTools.Result r = (problem != null && !readOnly)
-                        ? new DeviceTools.Result(problem + " Ask the user to unlock it; nothing was done.", null, true)
-                        : svc.tools.run(name, input);
-                if (problem != null && readOnly && !r.isError)
-                    r = new DeviceTools.Result("[" + problem + "]\n" + r.text, r.jpeg, false);
+                DeviceTools.Result r = svc.tools.runUnlocked(name, input);
                 JSONObject out = new JSONObject();
                 out.put("content", r.toContent());
                 out.put("is_error", r.isError);

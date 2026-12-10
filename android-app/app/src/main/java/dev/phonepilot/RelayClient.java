@@ -223,9 +223,9 @@ public final class RelayClient {
             if (svc.agent.isRunning()) {
                 return answer(reqId, null, "The on-phone agent is running; stop it first.", true);
             }
-            Log.add("Agent (relay): " + name + " " + input);
+            Log.add("Agent (relay): " + name + " " + Log.keys(input));
             svc.keepAwake();   // like the bridge: the screen must not time out and lock in the middle of a task
-            DeviceTools.Result res = svc.tools.run(name, input);
+            DeviceTools.Result res = svc.tools.runUnlocked(name, input);      // same lock-screen rule as the bridge
             return answer(reqId, res, null, res.isError);
         } catch (Exception e) {
             try { return answer(reqId, null, "Phone error: " + e, true); } catch (Exception ignored) { return null; }
