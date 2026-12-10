@@ -22,7 +22,7 @@ report them plainly, never to get around them.
      its own switch.
    - **Installing apps:** off by default.
    - **Allowed websites:** none by default. `open_url` and browser pages are checked against the list.
-   - **Home screen** (from app 0.25): off by default. Off, the home screen can be read but not acted on. On, you may
+   - **Home screen** (from app 0.25): off by default. Off, the home screen can be neither read nor acted on (widgets can show other apps' content); Recents is never readable. On, you may
      `drag`, swipe and scroll there, never tap, long-press or type, and never drag from or to the top 12% of the
      screen (Remove / Uninstall). It rearranges the user's real layout: only do it when they asked for it.
    - **Notifications and quick settings:** off by default. Notifications can hold one-time codes.

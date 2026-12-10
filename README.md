@@ -144,7 +144,7 @@ Ask your agent things like:
     opens the same confirmation. Phone Pilot itself can never be turned on: the agent can't read or control any of its
     screens; only the cards it shows you are for you to answer. Android's Settings (with app info and accessibility
     settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, and
-    from app 0.25 rearranged if you turn on **Home screen** (below); it is never tapped. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
+    from app 0.25 rearranged, only if you turn on **Home screen** (below); it is never tapped. Android's Recents screen is never read. Floating windows of apps that are off are left out of reads, painted black in screenshots, and not tappable. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
   - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Drag (from
     app 0.25), Type text, Back, Home, and Recents and other system buttons. All on by default.
   - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs
@@ -152,16 +152,16 @@ Ask your agent things like:
   - **Home screen (from app 0.25):** off by default. On, the agent may `drag`, swipe and scroll on the phone's home
     screen, for example to move icons into a new layout. Taps, long presses and typing there stay refused, because a
     tap would open an app that may be off, and a drag that starts or ends in the top 12% of the screen is refused
-    (launchers put Remove and Uninstall there). Off, the home screen can only be read. Rearranging changes your real
+    (launchers put Remove and Uninstall there). Off, the home screen can be neither read nor acted on. Rearranging changes your real
     layout, so use a test phone or a spare home-screen page.
   - **Notifications and quick settings:** off by default. On, the agent may open the notification shade and read
     notifications (including one-time codes), use quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and
     airplane mode (turning on airplane mode cuts the agent off), and the lock screen and power menu. Off, reads and
     actions are refused while the shade, quick settings, the lock screen or a power or volume menu is showing, as are
     `press_button notifications`, `quick_settings` and `lock_screen` and swipes that pull down from the top edge, and
-    system UI windows such as heads-up notification banners are left out of screen listings and text searches. This
+    system UI windows such as heads-up notification banners are left out of screen listings and text searches and painted black in screenshots (with the status bar). This
     is best effort: those screens are recognised by the system UI's windows, ids and size, which differ between
-    phones, and a screenshot image still shows whatever is on screen.
+    phones.
   - **Allowed websites:** none by default. Add a domain (`example.com`, which covers its subdomains) or a link
     prefix (`https://example.com/app/`). `open_url` only opens http and https links on the list. In browsers
     (Chrome, Samsung Internet, Firefox, Edge and other apps that open web links) Phone Pilot reads the address bar

@@ -398,6 +398,11 @@ final class Perms {
             return new Refusal(ALWAYS + "Google Play Protect is showing a dialog or screen. Phone Pilot never reads or "
                     + "acts on Play Protect, so nothing was " + (act ? "done" : "read") + ". Ask the user to deal with it "
                     + "themselves on the phone (ask_user), then try again." + TAIL, "Play Protect is showing", null);
+        if (!act && svc.recentsShowing())
+            return new Refusal(ALWAYS + "Android's Recents (overview) screen is showing. It shows snapshots of other apps, "
+                    + "so Phone Pilot never reads it, even with Home screen on. Nothing was read. Press home or back "
+                    + "(press_button) or open an enabled app with launch_app, then try again." + TAIL,
+                    "Recents can't be read", null);
         PilotService.Front f = svc.front();
         List<String> pkgs = new ArrayList<>();
         if (!f.active.isEmpty() && !neutral(f.active, f.activeType)) pkgs.add(f.active);
@@ -421,7 +426,14 @@ final class Perms {
                         + "try again." + TAIL, "installing apps is off", null);
             }
             if (launcher(svc, p)) {
-                if (!act) continue;
+                if (!act) {
+                    if (st.home) continue;
+                    return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can't be read "
+                            + "while Home screen is off in Phone Pilot's permissions: its widgets and folders can show "
+                            + "content from apps that are off. Nothing was read. Open an enabled app with launch_app, or "
+                            + "ask the user to turn on Phone Pilot > Permissions > Home screen." + TAIL,
+                            "home screen can't be read", null);
+                }
                 if (st.home && HOME_OK.contains(name)) {
                     Refusal top = homeTopZone(svc, name, in);
                     if (top != null) return top;
@@ -432,8 +444,8 @@ final class Perms {
                             + "only drags, swipes and scrolls (Permissions > Home screen). Taps, long presses and typing "
                             + "stay refused because a tap would open an app that may be off. Nothing was done. Open an "
                             + "enabled app with launch_app instead." + TAIL, "home screen: drag and swipe only", null);
-                return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can be read but not "
-                        + "acted on while Home screen is off in Phone Pilot's permissions. Nothing was done. To let the "
+                return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can't be acted on "
+                        + "while Home screen is off in Phone Pilot's permissions. Nothing was done. To let the "
                         + "agent rearrange icons (drag, swipe and scroll only; taps stay refused), ask the user to turn on "
                         + "Phone Pilot > Permissions > Home screen (from app 0.25). Otherwise open an enabled app with "
                         + "launch_app instead." + TAIL, "home screen is read-only", null);
@@ -444,7 +456,24 @@ final class Perms {
                 if (r != null) return r;
             }
         }
-        return null;
+        return act ? coveredStart(svc, name, in) : null;
+    }
+
+    /** A tap, long press, swipe or drag that starts on a window of an app that is off (a chat head, a floating video). */
+    private static Refusal coveredStart(PilotService svc, String name, JSONObject in) {
+        int x, y;
+        if (name.equals("tap") || name.equals("long_press")) { x = in.optInt("x", -1); y = in.optInt("y", -1); }
+        else if (name.equals("swipe") || name.equals("drag")) { x = in.optInt("x1", -1); y = in.optInt("y1", -1); }
+        else return null;
+        if (x < 0 || y < 0) return null;
+        List<ScreenGuard.Win> wins = svc.windowSnapshot();
+        if (wins == null) return null;
+        String pkg = ScreenGuard.blockedAt(wins, policy(svc), x, y);
+        if (pkg == null) return null;
+        return new Refusal(NOT_ALLOWED_APP + "the spot (" + x + "," + y + ") is covered by a window of " + pkg
+                + ", which is not enabled for Phone Pilot (a floating bubble, overlay or pop-up). Nothing was done. Ask "
+                + "the user to close it or to turn that app on in Phone Pilot > Permissions > Apps, then try again." + TAIL,
+                "that spot is covered by an app that is off", null);
     }
 
     /** What Phone Pilot may do on the home screen when Permissions > Home screen is on. Never taps. */
@@ -479,8 +508,30 @@ final class Perms {
         }
     }
 
+    /**
+     * Which windows may be read, tapped and shown in screenshots right now (see ScreenGuard): apps switched on, the
+     * system UI when Notifications and quick settings is on, Android's install and permission dialogs when
+     * Installing apps is on, and the home screen (reading it is gated separately). Never Phone Pilot's own windows.
+     */
+    static ScreenGuard.Policy policy(final PilotService svc) {
+        final Settings st = load(svc);
+        final Map<String, Boolean> seen = new HashMap<>();
+        return new ScreenGuard.Policy() {
+            @Override public boolean allowed(String pkg) {
+                Boolean b = seen.get(pkg);
+                if (b == null) {
+                    b = pkg.equals("com.android.systemui") ? st.systemUi
+                            : pkg.equals(svc.getPackageName()) ? Boolean.FALSE
+                            : st.apps.contains(pkg) || (st.install && systemDialog(svc, pkg)) || launcher(svc, pkg);
+                    seen.put(pkg, b);
+                }
+                return b;
+            }
+        };
+    }
+
     /** The phone's home screen app(s). */
-    private static boolean launcher(PilotService svc, String pkg) {
+    static boolean launcher(PilotService svc, String pkg) {
         PackageManager pm = svc.getPackageManager();
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         ResolveInfo d = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);

@@ -43,9 +43,9 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 
 | Permission | Default | What it controls |
 |---|---|---|
-| **Apps** | Every app **off** | The agent can read and act only in apps you switch on. Elsewhere, every read and action is refused. Asking for an app that is off shows "Let the agent control <app>?" on the phone. |
+| **Apps** | Every app **off** | The agent can read and act only in apps you switch on. Elsewhere, every read and action is refused. A floating window of an app that is off (a chat bubble, a floating video, a chooser) is left out of what the agent reads, can't be matched or tapped by text, and is painted black in screenshots; a tap that would land on it is refused. Asking for an app that is off shows "Let the agent control <app>?" on the phone. |
 | **Actions** | On | Separate switches for tap, long press, swipe and scroll, drag (from app 0.25), typing, Back, Home, and Recents and other system buttons. |
-| **Home screen** (from app 0.25) | **Off** | Without it the home screen can be read but not acted on. With it, the agent may drag, swipe and scroll there (for example to move icons). Taps, long presses and typing on it stay refused, and drags that start or end in the top 12% of the screen are refused. It changes your real layout: use a test phone or a spare page. |
+| **Home screen** (from app 0.25) | **Off** | Without it the home screen can neither be read nor acted on (its widgets and folders can show content from apps that are off). With it, it can be read, and the agent may drag, swipe and scroll there (for example to move icons). Taps, long presses and typing on it stay refused, and drags that start or end in the top 12% of the screen are refused. It changes your real layout: use a test phone or a spare page. |
 | **Installing apps** | **Off** | Installing builds and Android's install and permission dialogs. |
 | **Allowed websites** | **None** | Only the domains or links you list can be opened, and pages in browsers are checked against the list. |
 | **Notifications and quick settings** | **Off** | The notification shade (which can show one-time codes), quick-settings tiles, the lock screen and the power menu. |
@@ -56,7 +56,8 @@ confirming.
 
 ## 4. Always blocked
 These can't be switched on:
-- typing into password or PIN fields, or reading them (they show as `••••`);
+- typing into password or PIN fields, or reading them (they show as `••••` in every screen listing, text searches never match their contents, and screenshots paint them black);
+- Android's Recents (overview) screen, which shows snapshots of other apps: it is never read, even with Home screen on (best effort: it is recognised by its window and view names and by the Recents button, so an unusual launcher may slip through; leaving it by a gesture is noticed only when an app opens or home/back is pressed, which keeps reads refused, not allowed);
 - Phone Pilot's own screens, so the agent can't change its own permissions;
 - Android **Settings**, including app info and accessibility settings;
 - **uninstalling** apps;
@@ -82,7 +83,7 @@ Some checks depend on how each phone and browser draws its screens. We say so ra
 - reading a browser's address bar to check the website;
 - recognising uninstall screens by their (English) wording.
 
-Web pages shown inside other apps count as that app. A screenshot image shows whatever is on screen. Details:
+Web pages shown inside other apps count as that app. A screenshot is painted black over windows of apps that are off, the status bar and notification windows while Notifications and quick settings is off, and password fields; if Android won't say which windows are on screen, no screenshot is taken. Details:
 [Safety limits](https://github.com/pncodes10/Phone-pilot#safety-limits).
 
 ## Good practice
