@@ -12,8 +12,8 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Versions match
@@ -28,9 +28,11 @@ jobs:
         run: python3 scripts/check_bridge_sig.py
       - name: Upload and screen-content guards
         run: python3 scripts/check_upload_guard.py
+      - name: Actions are pinned to commit SHAs
+        run: python3 scripts/check_workflows.py
       - name: Python files compile
         run: python3 -m py_compile phone_app_mcp.py phonectl.py android_mcp.py
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - name: Server imports on Python 3.9 (the oldest pyproject.toml allows)
         run: uv run --no-project --python 3.9 python -c "import phone_app_mcp, phonectl; print('ok')"
       - name: Built-in AES-GCM matches the cryptography package
