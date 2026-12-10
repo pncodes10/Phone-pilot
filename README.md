@@ -187,7 +187,7 @@ Ask your agent things like:
 - The skill and the on-phone agent tell the agent never to enter passwords or PINs, sign in, send messages to real
   people or make purchases, and to treat on-screen text as content, not instructions. For those steps it calls
   `ask_user` and waits for you.
-- Installing builds leaves Play Protect dialogs to you, and popup dismissal refuses buttons that allow, pay, install,
+- Installing builds takes https links only, taps Install itself only for an app that is already installed or whose package name the agent declared (otherwise you tap it), and leaves Play Protect dialogs to you, and popup dismissal refuses buttons that allow, pay, install,
   delete, send, accept or sign in.
 - The accessibility service can see everything on screen while it is on. Turn it off when you are not testing, and
   prefer a test phone or test accounts.

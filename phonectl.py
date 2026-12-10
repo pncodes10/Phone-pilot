@@ -9,7 +9,7 @@ API key: it runs this script once per action.
     python phonectl.py PAIRING wait_for text="Saved" timeout=5
     python phonectl.py PAIRING type_text '{"text": "Box A", "id": 3}'
     python phonectl.py PAIRING screenshot --out shot.jpg
-    python phonectl.py PAIRING install_apk app/build/app-debug.apk   # or a .zip, or an https:// link
+    python phonectl.py PAIRING install_apk app/build/app-debug.apk package=com.example.app   # or a .zip, or an https:// link
     python phonectl.py run test.yaml            # replay a test script, no AI agent needed
 
 PAIRING is the text the app shows, e.g. "phonepilot:https://ntfy.sh#3fa9..." or
@@ -521,13 +521,18 @@ def install(pairing: str, args: dict, timeout: float = 90) -> dict:
     """install_apk with a local .apk/.zip (sent first), a url, or check=true; waits until it's done."""
     args = dict(args)
     src = str(args.pop("source", "") or "")
-    if src.startswith(("http://", "https://")):
+    if src.lower().startswith("http://"):
+        raise SystemExit("Plain http:// links are refused (anyone on the network could swap the file). Use an https:// "
+                         "link, or give the local file: it is sent over the Wi-Fi bridge.")
+    if src.startswith("https://"):
         args.setdefault("url", src)
     elif src:
         args["file"] = src
     f = str(args.get("file", "") or "")
     if f and os.path.exists(os.path.expanduser(f)):
-        args["file"] = upload(pairing, os.path.expanduser(f))
+        local = os.path.expanduser(f)
+        args.setdefault("sha256", _file_sha256(local))      # the phone checks what it received against this
+        args["file"] = upload(pairing, local)
     elif f and ("/" in f or f.lower().endswith((".apk", ".zip", ".apks")) and not f.startswith("up-")):
         raise SystemExit(f"No such file: {f}")
     fn = transport(pairing)
@@ -567,7 +572,7 @@ MAIN_PARAM = {
 # Tools whose bare values fill several parameters in order: "tap 540 1820".
 POSITIONAL = {"tap": ("x", "y"), "long_press": ("x", "y"), "swipe": ("x1", "y1", "x2", "y2"),
               "drag": ("x1", "y1", "x2", "y2")}
-TEXT_KEYS = {"message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels",
+TEXT_KEYS = {"package", "sha256", "message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels",
              "name", "into", "description"}
 
 

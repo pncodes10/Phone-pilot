@@ -90,6 +90,7 @@ final class StatusPanel {
     private volatile boolean sensitive, passThrough;
     private final Object askLock = new Object();
     private BroadcastReceiver doneReceiver;
+    private volatile String doneAction = ACTION_DONE;
 
     StatusPanel(PilotService svc) { this.svc = svc; }
 
@@ -169,6 +170,7 @@ final class StatusPanel {
             paused = p;
             pauseLock.notifyAll();
         }
+        if (p) svc.installer.cancel("Paused from the status strip.");
         Log.add(p ? "Paused from the status strip." : "Resumed.");
         touch();
     }
@@ -190,6 +192,7 @@ final class StatusPanel {
     void stopAll(String why) {
         Log.add(why);
         svc.tools.cancelScript();
+        svc.installer.cancel(why);
         setPaused(false);
         svc.agent.stop();
         svc.relay.stop();
@@ -241,7 +244,7 @@ final class StatusPanel {
      * touches while one runs, and no tool can read or tap overlays or Phone Pilot's screens).
      */
     void offerAllow(String pkg, String label) {
-        if (pkg == null || pkg.equals(allowPkg)) return;
+        if (pkg == null || pkg.equals(allowPkg) || Perms.playStore(pkg)) return;
         allowPkg = pkg;
         allowLabel = label;
         svc.undimIfNeeded();
@@ -311,9 +314,8 @@ final class StatusPanel {
         doneReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { markAnswered(); }
         };
-        IntentFilter f = new IntentFilter(ACTION_DONE);
-        if (Build.VERSION.SDK_INT >= 33) svc.registerReceiver(doneReceiver, f, Context.RECEIVER_NOT_EXPORTED);
-        else svc.registerReceiver(doneReceiver, f);
+        doneAction = ACTION_DONE + "." + Installer.randomSuffix();      // not guessable by other apps
+        Installer.registerInternal(svc, doneReceiver, new IntentFilter(doneAction));
     }
 
     void unregister() {
@@ -801,7 +803,7 @@ final class StatusPanel {
         if (nm.areNotificationsEnabled()) {
             try {
                 PendingIntent doneIntent = PendingIntent.getBroadcast(svc, 1,
-                        new Intent(ACTION_DONE).setPackage(svc.getPackageName()),
+                        new Intent(doneAction).setPackage(svc.getPackageName()),
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 Intent open = svc.getPackageManager().getLaunchIntentForPackage(svc.getPackageName());
                 Notification.Builder b = new Notification.Builder(svc, channel)

@@ -73,7 +73,7 @@ A batch stops at the first failing step and says which (`3. tap_text: FAILED: ..
 | `screenshot` | Saves a jpg in the temp folder and prints its path; Read it |
 | `ask_user "..." wait=80` | Ring the person and wait for Done |
 | `status "Task"` / `status ""` | Task line on the phone; clear it at the end |
-| `install_apk app-debug.apk` (or a URL) | Install a build |
+| `install_apk app-debug.apk package=com.example.app` (or an https URL) | Install a build; always pass `package=` (the app id) so Phone Pilot may tap Install on a new app |
 | `run_script NAME` / `list_scripts` / `--save-as NAME` | Saved scripts on the phone |
 
 `observe=false` on a step skips returning the screen. If a command answers `Paused by the user on the phone`, wait 30 s and send it again.

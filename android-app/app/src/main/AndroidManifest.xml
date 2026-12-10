@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- package name and SDK levels come from app/build.gradle (or build_apk.sh) -->
 
+    <!-- Only Phone Pilot itself holds this: the install-status and "Done" broadcasts need it, so no other app can send them. -->
+    <permission android:name="dev.phonepilot.permission.INTERNAL" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.phonepilot.permission.INTERNAL" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- relay mode: ask to be left out of battery optimisation, which otherwise cuts the app's network in the background -->
@@ -52,6 +56,10 @@
             <data android:scheme="package" />
         </intent>
         <!-- Permissions: recognise install and permission dialogs (checked to be system apps). -->
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+        </intent>
         <package android:name="com.android.packageinstaller" />
         <package android:name="com.google.android.packageinstaller" />
         <package android:name="com.samsung.android.packageinstaller" />

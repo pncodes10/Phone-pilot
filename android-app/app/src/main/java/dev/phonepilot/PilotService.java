@@ -306,6 +306,26 @@ public class PilotService extends AccessibilityService {
         return "";
     }
 
+    /**
+     * True while a Play Protect dialog or screen is in front: a Google Play Store or Google Play services window
+     * that mentions Play Protect. Phone Pilot never acts on or reads those (the person decides), and install_apk
+     * waits for them.
+     */
+    boolean playProtectShowing() {
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null) continue;
+                String p = r.getPackageName().toString();
+                if (!Perms.playStore(p)) continue;
+                List<AccessibilityNodeInfo> hit = new ArrayList<>();
+                find(r, 0, "play protect", "", false, hit);
+                if (!hit.isEmpty()) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     /** Who is on screen, for Permissions: the active window, and the visible app windows (top first). */
     static final class Front {
         String active = "";             // package of the active window ("" while switching)

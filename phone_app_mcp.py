@@ -184,12 +184,14 @@ class Phone:
                 props = t.setdefault("input_schema", {}).setdefault("properties", {})
                 props.pop("file", None)          # set by this server after it uploads `source`
                 props["source"] = {"type": "string", "description":
-                                   "Path of an .apk or .zip on this computer, or an http(s) link"}
+                                   "Path of an .apk or .zip on this computer, or an https link"}
                 t["description"] = (
                     "Install an app build on the phone. source is an .apk/.zip path on this computer (sent to the "
-                    "phone first; needs the Wi-Fi bridge) or an http(s) link (url works too). A .zip is opened and "
-                    "its APK installed (base + split APKs together); errors if it holds no APK. Taps Install in "
-                    "Android's confirmation dialog unless confirm=false; Play Protect dialogs are left to the "
+                    "phone first; needs the Wi-Fi bridge) or an https link (url works too; http is refused). A .zip is "
+                    "opened and its APK installed (base + split APKs together); errors if it holds no APK. Pass "
+                    "package= (the app's package name): Phone Pilot taps Install itself only for an app that is "
+                    "already installed or whose declared package matches; any other new app is left for the person "
+                    "to tap. sha256= checks the file. Play Protect dialogs are left to the "
                     "person. Waits up to wait seconds (default 60, max 80); if still busy, call again with "
                     "check=true.")
         self.tools = tools

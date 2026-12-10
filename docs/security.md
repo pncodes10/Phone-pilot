@@ -15,7 +15,8 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 ## 1. You start and stop every session
 - Relay mode or the Wi-Fi bridge is off until you turn it on in the app.
 - A status strip on the phone shows every action as it happens, with **Pause** and **Stop**.
-- Stop ends the session at once.
+- Stop ends the session at once, including an app install that is running (so do Pause, Forget this computer and
+  turning Installing apps off).
 
 ## 2. Pairing that expires
 - The agent connects with a pairing code from the app. Treat it like a password.
@@ -55,7 +56,9 @@ These can't be switched on:
 - Phone Pilot's own screens, so the agent can't change its own permissions;
 - Android **Settings**, including app info and accessibility settings;
 - **uninstalling** apps;
-- Play Protect warnings, which are always left to you;
+- Play Protect warnings, which are always left to you: while one is in front, every tool call is refused, and the
+  Allow card is never offered for Google Play Store or Google Play services (you can still turn them on yourself in
+  Permissions);
 - automatic popup closing never taps allow, pay, install, delete, send, accept or sign-in buttons.
 
 ## 5. Clear refusals, and an agent that follows them

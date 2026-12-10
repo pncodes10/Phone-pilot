@@ -65,6 +65,11 @@ final class Perms {
             INSTALL_OFF = "Installing apps is turned off: ", SITE_NOT_ALLOWED = "Website not allowed: ",
             CHANGING = "Settings are being changed: ", SYSUI_OFF = "System interface turned off: ",
             ALWAYS = "Always blocked: ";
+    /** Google Play Store and Google Play services: where Play Protect's dialogs live. Never offered on the Allow card. */
+    static boolean playStore(String pkg) {
+        return "com.android.vending".equals(pkg) || "com.google.android.gms".equals(pkg);
+    }
+
     private static final String TAIL = " Tell the user in plain words what was blocked and wait for them; don't try "
             + "to get around it.";
 
@@ -148,6 +153,10 @@ final class Perms {
                 .putStringSet(PREF_ACTIONS_OFF, new TreeSet<>(s.actionsOff))
                 .putStringSet(PREF_SITES, new TreeSet<>(s.sites))
                 .putBoolean(PREF_INSTALL, s.install).putBoolean(PREF_SYSUI, s.systemUi).putBoolean(PREF_HOME, s.home).apply();
+        if (!s.install) {                               // turning installing off ends an install that is running
+            PilotService svc = PilotService.get();
+            if (svc != null) svc.installer.cancel("Installing apps was turned off in Permissions.");
+        }
         Log.add("Permissions saved: " + s.apps.size() + " app(s), " + s.sites.size() + " website(s), installing apps "
                 + (s.install ? "on" : "off") + ", notifications and quick settings " + (s.systemUi ? "on" : "off")
                 + ", home screen " + (s.home ? "on" : "off")
@@ -385,6 +394,10 @@ final class Perms {
             if (!st.systemUi) return sysUiOff(surface + " is showing");
             return null;
         }
+        if (svc.playProtectShowing())
+            return new Refusal(ALWAYS + "Google Play Protect is showing a dialog or screen. Phone Pilot never reads or "
+                    + "acts on Play Protect, so nothing was " + (act ? "done" : "read") + ". Ask the user to deal with it "
+                    + "themselves on the phone (ask_user), then try again." + TAIL, "Play Protect is showing", null);
         PilotService.Front f = svc.front();
         List<String> pkgs = new ArrayList<>();
         if (!f.active.isEmpty() && !neutral(f.active, f.activeType)) pkgs.add(f.active);
@@ -774,10 +787,11 @@ final class Perms {
 
     private static Refusal appOff(PilotService svc, String pkg, String what) {
         String plain = AllowedLabel.plain(svc, pkg);
+        boolean card = !playStore(pkg);       // no one-tap Allow for the Play Store or Play services (Play Protect)
         return new Refusal(NOT_ALLOWED_APP + what + " is not enabled for Phone Pilot. Nothing was done. Ask the user to "
-                + "turn on " + plain + " (" + pkg + ") in Phone Pilot > Permissions > Apps (or tap Allow on the \"Let "
-                + "the agent control " + plain + "?\" card now on the phone), then try again." + TAIL,
-                plain + " is not enabled", pkg);
+                + "turn on " + plain + " (" + pkg + ") in Phone Pilot > Permissions > Apps"
+                + (card ? " (or tap Allow on the \"Let the agent control " + plain + "?\" card now on the phone)" : "")
+                + ", then try again." + TAIL, plain + " is not enabled", card ? pkg : null);
     }
 
     private static Refusal siteOff(String url, String host) {

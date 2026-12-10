@@ -142,10 +142,15 @@ public final class DeviceTools {
             t.put(tool("install_apk",
                     "Install an app build from a link (url), or from a file already sent to the phone (file). A .zip is "
                     + "opened and the APK inside installed (base + split APKs together); errors if there is no APK. "
-                    + "Taps Install in Android's confirmation dialog itself unless confirm=false; Play Protect "
-                    + "dialogs are left to the person. Waits up to wait "
+                    + "Links must be https. Taps Install in Android's confirmation dialog itself only for an app that "
+                    + "is already installed (an update) or whose package name you pass as package= and that matches; "
+                    + "any other new app is left for the person to tap, and the result says so. Pass sha256 (hex) to "
+                    + "have the file checked. Play Protect dialogs are left to the person. Stop, Pause, Forget and "
+                    + "turning Installing apps off cancel a running install. Waits up to wait "
                     + "seconds (default 60, max 80); if still busy, call again with check=true.",
-                    props("url", "string", "http(s) link to an .apk or .zip",
+                    props("url", "string", "https link to an .apk or .zip",
+                          "package", "string", "Expected package name of the app (e.g. com.example.app); needed for Phone Pilot to tap Install on a new app",
+                          "sha256", "string", "Expected SHA-256 of the file (64 hex characters); the install is refused if it differs",
                           "file", "string", "Name of a file sent to the phone over the Wi-Fi bridge",
                           "apk", "string", "Which APK in a zip that holds several (part of its name)",
                           "confirm", "boolean", "Tap Install in the system dialog (default true)",
@@ -562,7 +567,8 @@ public final class DeviceTools {
                 case "install_apk": {
                     String[] r = svc.installer.run(in.optString("url", "").trim(), in.optString("file", "").trim(),
                             in.optString("apk", "").trim(), in.optBoolean("confirm", true),
-                            Math.min(80, Math.max(0, in.optDouble("wait", 60))), in.optBoolean("check", false));
+                            Math.min(80, Math.max(0, in.optDouble("wait", 60))), in.optBoolean("check", false),
+                            in.optString("sha256", "").trim(), in.optString("package", "").trim());
                     return new Result(r[1], null, r[0].equals("1"));
                 }
                 case "wait": {
