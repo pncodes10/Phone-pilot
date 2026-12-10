@@ -500,10 +500,52 @@ def send(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     return fn(pairing, name, args, timeout)
 
 
+UPLOAD_EXTENSIONS = (".apk", ".apks", ".xapk", ".zip")
+# Folders (besides the working directory and PHONE_PILOT_FILES) that uploads may come from: the folder of the
+# test script being run.
+EXTRA_UPLOAD_ROOTS: list = []
+
+
+def check_upload_path(path: str) -> str:
+    """The real path of a local file that may be sent to the phone, or SystemExit saying why not.
+
+    Only app builds (.apk/.apks/.xapk/.zip that start with the zip signature) under the working directory, a folder
+    in PHONE_PILOT_FILES (separated by os.pathsep) or the running script's folder, with no hidden (dot) folder or
+    file below that root: so a prompt-injected or shared script can't send ~/.ssh or ~/.aws to the phone, and
+    symlinks can't point out of the allowed folders."""
+    real = os.path.realpath(os.path.expanduser(path))
+    roots = [os.getcwd()] + [r for r in os.environ.get("PHONE_PILOT_FILES", "").split(os.pathsep) if r.strip()] \
+        + list(EXTRA_UPLOAD_ROOTS)
+    how = ("Only app builds (.apk, .apks, .xapk, .zip) inside the current folder, a folder listed in the "
+           "PHONE_PILOT_FILES environment variable (separate several with '" + os.pathsep + "'), or the test "
+           "script's folder can be sent to the phone.")
+    if not real.lower().endswith(UPLOAD_EXTENSIONS):
+        raise SystemExit(f"Not sending {path}: it is not an .apk, .apks, .xapk or .zip file. {how}")
+    if not os.path.isfile(real):
+        raise SystemExit(f"No such file: {path}")
+    inside = None
+    for r in roots:
+        rr = os.path.realpath(os.path.expanduser(r))
+        if real == rr or real.startswith(rr.rstrip(os.sep) + os.sep):
+            inside = rr
+            break
+    if inside is None:
+        raise SystemExit(f"Not sending {path} (resolves to {real}): it is outside the allowed folders. {how}")
+    hidden = [c for c in os.path.relpath(real, inside).split(os.sep) if c.startswith(".")]
+    if hidden:
+        raise SystemExit(f"Not sending {path}: it is inside a hidden folder or file ({hidden[0]}). {how}")
+    with open(real, "rb") as f:
+        if f.read(4) != b"PK\x03\x04":
+            raise SystemExit(f"Not sending {path}: it is not an APK or zip file (it doesn't start with the zip "
+                             f"signature).")
+    return real
+
+
 def upload(target: str, path: str, timeout: float = 600) -> str:
     """Send a local file to the phone (Wi-Fi bridge only). Returns the name install_apk file= takes."""
     if not target.strip().startswith("bridge:"):
         raise SystemExit("Sending a file needs the Wi-Fi bridge (bridge:...). In relay mode pass a url instead.")
+    path = check_upload_path(path)
     size = os.path.getsize(path)
     print(f"[uploading {os.path.basename(path)}, {size / 1048576:.1f} MB]", file=sys.stderr)
     try:
@@ -530,7 +572,7 @@ def install(pairing: str, args: dict, timeout: float = 90) -> dict:
         args["file"] = src
     f = str(args.get("file", "") or "")
     if f and os.path.exists(os.path.expanduser(f)):
-        local = os.path.expanduser(f)
+        local = check_upload_path(f)
         args.setdefault("sha256", _file_sha256(local))      # the phone checks what it received against this
         args["file"] = upload(pairing, local)
     elif f and ("/" in f or f.lower().endswith((".apk", ".zip", ".apks")) and not f.startswith("up-")):
@@ -549,11 +591,37 @@ def result_text(res: dict) -> str:
     return "\n".join(b.get("text", "") for b in res.get("content", []) if b.get("type") == "text")
 
 
+def write_private(path: str, data: bytes) -> None:
+    """Write a file owner-only, without following a symlink left at that name."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
+def private_temp_image() -> str:
+    """A new, unpredictable .jpg path in a per-user folder that only this user can use (never a fixed /tmp name)."""
+    import tempfile
+    uid = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")
+    d = os.path.join(tempfile.gettempdir(), f"phonepilot-{uid}")
+    try:
+        os.mkdir(d, 0o700)
+    except FileExistsError:
+        pass
+    st = os.lstat(d)
+    import stat
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+        raise SystemExit(f"{d} exists but is not your own folder; pass --out to choose where the screenshot goes.")
+    if hasattr(os, "chmod") and (st.st_mode & 0o077):
+        os.chmod(d, 0o700)
+    fd, path = tempfile.mkstemp(suffix=".jpg", prefix="screenshot-", dir=d)
+    os.close(fd)
+    return path
+
+
 def save_image(res: dict, path: str) -> str | None:
     for block in res.get("content", []):
         if block.get("type") == "image":
-            with open(path, "wb") as f:
-                f.write(base64.b64decode(block["source"]["data"]))
+            write_private(path, base64.b64decode(block["source"]["data"]))
             return os.path.abspath(path)
     return None
 
@@ -875,6 +943,7 @@ def send_unpaused(pairing: str, tool: str, args: dict, timeout: float, max_wait:
 
 def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, timeout: float) -> int:
     script = load_script(path)
+    EXTRA_UPLOAD_ROOTS.append(os.path.dirname(os.path.realpath(path)))   # install: steps may use files next to the script
     app = script.get("app")
     default_timeout = float(script.get("timeout", 3))
     dismiss = [str(x) for x in (script.get("dismiss") or [])]   # popups to close before each step
@@ -1037,12 +1106,20 @@ def main() -> None:
         ap.add_argument("--keep-going", action="store_true", help="carry on after a failed step")
         ap.add_argument("--out-dir", help="where failure screenshots go (default: next to the script)")
         ap.add_argument("--timeout", type=float, default=90, help="seconds to wait for each phone answer")
+        ap.add_argument("--allow-script-pairing", action="store_true",
+                        help="use the script's own 'pairing:' when none is given (off by default: a script from "
+                             "someone else could point the run, and the files it installs, at their server)")
         a = ap.parse_args(argv)
         pairing = env_pairing if a.pairing == "-" else a.pairing
         if not pairing:
-            pairing = str(load_script(a.script).get("pairing") or "")
+            in_script = str(load_script(a.script).get("pairing") or "")
+            if in_script and a.allow_script_pairing:
+                pairing = in_script
+            elif in_script:
+                print("Ignoring the 'pairing:' in the script (add --allow-script-pairing to use it).", file=sys.stderr)
         if not pairing:
-            raise SystemExit("No pairing: pass it first, set PHONE_PAIRING, or add 'pairing:' to the script.")
+            raise SystemExit("No pairing: pass it first or set PHONE_PAIRING (a 'pairing:' in the script is used only "
+                             "with --allow-script-pairing).")
         sys.exit(run_script(pairing, a.script, a.keep_going, a.out_dir, a.timeout))
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1054,7 +1131,7 @@ def main() -> None:
                                  "commands with a lone + to send them as one batch: "
                                  "tap_text Edit + type_text x + tap_text Save")
     ap.add_argument("input", nargs="*", help="tool arguments as JSON, or key=value pairs")
-    ap.add_argument("--out", help="where to save a screenshot (default: phonepilot-screenshot.jpg in the "
+    ap.add_argument("--out", help="where to save a screenshot (default: a new file in a private per-user folder in the "
                                   "system temp folder, so nothing lands in your project)")
     ap.add_argument("--timeout", type=float, default=90)
     ap.add_argument("--dismiss", help='with + chains or batch: popups to close before each step, e.g. "Not now,Skip"')
@@ -1135,10 +1212,8 @@ def main() -> None:
     for block in res.get("content", []):
         if block.get("type") == "image":
             if not a.out:
-                import tempfile
-                a.out = os.path.join(tempfile.gettempdir(), "phonepilot-screenshot.jpg")
-            with open(a.out, "wb") as f:
-                f.write(base64.b64decode(block["source"]["data"]))
+                a.out = private_temp_image()
+            write_private(a.out, base64.b64decode(block["source"]["data"]))
             print(f"[screenshot saved to {os.path.abspath(a.out)}]")
         elif block.get("type") == "text":
             print(block["text"])

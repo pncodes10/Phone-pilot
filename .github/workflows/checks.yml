@@ -26,6 +26,8 @@ jobs:
         run: python3 scripts/check_directory_plugin.py
       - name: Wi-Fi bridge signing matches the phone app
         run: python3 scripts/check_bridge_sig.py
+      - name: Upload and screen-content guards
+        run: python3 scripts/check_upload_guard.py
       - name: Python files compile
         run: python3 -m py_compile phone_app_mcp.py phonectl.py android_mcp.py
       - uses: astral-sh/setup-uv@v6

@@ -263,7 +263,7 @@ Running test.yaml on com.example.storageplanner (5 steps)
               screen:     /path/test-step5-fail.txt
 FAILED: 4 passed, 1 failed in 6.1 s
 ```
-It stops at the first failure (`--keep-going` carries on), saves a screenshot and the screen text of the failing step next to the script (`--out-dir` to change), and exits 1 on failure, so it fits in CI. The pairing can also be passed first (`phonectl.py PAIRING run test.yaml`) or put in the script as `pairing:`. PyYAML is used when installed; otherwise a built-in reader handles the simple YAML these scripts need.
+It stops at the first failure (`--keep-going` carries on), saves a screenshot and the screen text of the failing step next to the script (`--out-dir` to change), and exits 1 on failure, so it fits in CI. The pairing can also be passed first (`phonectl.py PAIRING run test.yaml`) or put in the script as `pairing:` (ignored unless you pass `--allow-script-pairing`, so a script from someone else can't redirect the run). PyYAML is used when installed; otherwise a built-in reader handles the simple YAML these scripts need.
 
 | Step | Does |
 |---|---|
@@ -276,7 +276,7 @@ It stops at the first failure (`--keep-going` carries on), saves a screenshot an
 | `back`, `home`, `recents`, `press: back` | System buttons |
 | `scroll: down`, `swipe: [x1, y1, x2, y2]`, `long_press: [x, y]` | Gestures |
 | `wait: 1.5`, `open_url: https://...`, `screenshot` | Pause, open a link, save a screenshot |
-| `install: build/app-debug.apk` / `install: https://.../app.zip` | Install a build (path relative to the script); passes when Android reports it installed |
+| `install: build/app-debug.apk` / `install: https://.../app.zip` / `install: {source: build/app-debug.apk, package: com.example.app, sha256: <hex>}` | Install a build (path relative to the script; only .apk/.apks/.xapk/.zip files in the script's folder, the working folder or `PHONE_PILOT_FILES`; no hidden folders); `package` lets Phone Pilot tap Install on a new app; passes when Android reports it installed |
 
 `examples/storage-planner.yaml` is a read-only smoke test of Storage Planner (`com.storageplanner`): main screen, the target field, and Algorithm Lab.
 

@@ -22,6 +22,10 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 - The agent connects with a pairing code from the app. Treat it like a password.
 - **Codes expire after 24 hours.** The app shows the time left.
 - **Forget this computer** cancels the current code immediately.
+- On the computer, the MCP server tells the agent to take a pairing code only from you, marks screen text as
+  untrusted data, sends only app builds (.apk, .apks, .xapk, .zip) from the working folder or `PHONE_PILOT_FILES` to
+  the phone (never hidden folders such as `.ssh`), and ignores a test script's own `pairing:` unless you pass
+  `--allow-script-pairing`.
 - Over the relay, every message is **end-to-end encrypted (AES-256-GCM)** with the code. The relay
   (a Cloudflare Worker, [source](https://github.com/pncodes10/Phone-pilot/tree/main/relay-worker)) only forwards
   ciphertext and stores nothing. Each message is also bound to its direction and room, the phone runs each command
