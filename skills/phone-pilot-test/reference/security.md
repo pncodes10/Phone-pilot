@@ -10,7 +10,8 @@ report them plainly, never to get around them.
 1. **The user starts every session.** Relay mode or the Wi-Fi bridge is off until they turn it on. **Stop** ends it,
    **Pause** holds your commands, and a status strip shows every action you take.
 2. **Pairing codes expire after 24 hours.** Messages over the relay are end-to-end encrypted (AES-256-GCM) with the
-   code, so the relay can't read or change them. The Wi-Fi bridge never sends its token: requests are signed and
+   code, so the relay can't read or change them; messages are bound to their direction and room, and the phone
+   runs each command once, so replayed or reflected messages are refused. The Wi-Fi bridge never sends its token: requests are signed and
    can't be replayed, and it accepts only private-network addresses, but on a direct connection (no tunnel) its plain
    HTTP lets people on the same Wi-Fi read screen contents, so use an https tunnel on untrusted networks.
    **Forget this computer** on the phone cancels a code at once.

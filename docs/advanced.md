@@ -32,7 +32,8 @@ The agent then works in a loop: look at the screen → decide → tap/type → l
 
 The agent then controls the phone from the chat by running `phonectl.py`. Commands go through the shared Phone Pilot relay
 (a small Cloudflare Worker, [`relay-worker/`](../relay-worker/README.md)) and are encrypted end to end with your pairing
-code, so the relay can't read or send anything. The pairing code stays the same until you tap "New pairing code". You
+code, so the relay can't read or send anything (it can only delay or drop messages; replayed or reflected
+messages are refused). The pairing code stays the same until you tap "New pairing code". You
 pay nothing beyond your AI plan. You can run your own relay instead (see `relay-worker/`) and type its address in
 the app; the older ntfy.sh relay and the Wi-Fi bridge + Termux tunnel still work too.
 

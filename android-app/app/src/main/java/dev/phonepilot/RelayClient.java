@@ -28,7 +28,8 @@ import javax.crypto.spec.SecretKeySpec;
  *   Claude ◀──stream──────  relay topic "<id>-res" ◀──PUT result── phone
  *
  * Every message is encrypted and authenticated with AES-256-GCM using the pairing code, so
- * the relay only ever sees random bytes, and nobody without the code can send commands.
+ * the relay only ever sees random bytes, and nobody without the code can send commands. The
+ * direction (cmd/res) and room are bound in as associated data, and each command id runs once.
  */
 public final class RelayClient {
 
@@ -48,6 +49,10 @@ public final class RelayClient {
     /** True for the Cloudflare relay (relay-worker/): server is written "cf:https://NAME.workers.dev" or is a *.workers.dev address. */
     private boolean cf;
     private String cfId;
+    private static final long MAX_MESSAGE = 8L * 1024 * 1024;    // largest relay message or attachment we read
+    private static final int MAX_SEEN = 1024;
+    /** Ids of commands already run (id -> time first seen, ms): a repeated command is not run again. */
+    private final java.util.LinkedHashMap<String, Long> seen = new java.util.LinkedHashMap<>();
 
     RelayClient(PilotService svc) { this.svc = svc; }
 
@@ -92,6 +97,7 @@ public final class RelayClient {
         cmdTopic = id + "-cmd";
         resTopic = id + "-res";
         cfId = id;
+        synchronized (seen) { seen.clear(); }
         running = true;
         try {
             android.os.PowerManager pm = (android.os.PowerManager) svc.getSystemService(android.content.Context.POWER_SERVICE);
@@ -113,6 +119,7 @@ public final class RelayClient {
     public synchronized void stop() {
         if (!running) return;
         running = false;
+        synchronized (seen) { seen.clear(); }
         try { if (cpu != null && cpu.isHeld()) cpu.release(); } catch (Exception ignored) { }
         HttpURLConnection c = stream;
         if (c != null) c.disconnect();
@@ -171,17 +178,36 @@ public final class RelayClient {
         try {
             JSONObject cmd;
             try {
-                cmd = new JSONObject(new String(decrypt(payload), StandardCharsets.UTF_8));
+                cmd = new JSONObject(new String(decrypt(payload, aad("cmd")), StandardCharsets.UTF_8));
             } catch (Exception bad) {
+                // An old phonectl / phone_app_mcp sends the format without direction binding. Never run it, but say why.
+                try {
+                    JSONObject old = new JSONObject(new String(decrypt(payload, null), StandardCharsets.UTF_8));
+                    if (old.has("name") && old.has("id")) {
+                        Log.add("Refused a command from an old phonectl / phone_app_mcp (update it).");
+                        return legacyAnswer(old.optString("id", "?"), "This Phone Pilot needs a newer phonectl / phone_app_mcp "
+                                + "(commands are now bound to their direction and replay-protected). Update the computer side "
+                                + "(pip install -U phone-pilot-mcp, or the phone-pilot plugin) and try again. Nothing was done.");
+                    }
+                } catch (Exception ignored) { }
                 Log.add("Ignored a relay message that wasn't encrypted with this pairing code.");
+                return null;
+            }
+            if (!cmd.has("name") || cmd.has("content")) {          // not a command (e.g. a reflected answer)
+                Log.add("Ignored a relay message that is not a command.");
                 return null;
             }
             reqId = cmd.optString("id", "?");
             long sentAt = cmd.optLong("t", 0);
-            if (sentAt > 0 && Math.abs(System.currentTimeMillis() / 1000 - sentAt) > 300) {
+            long nowS = System.currentTimeMillis() / 1000;
+            if (sentAt <= 0 || Math.abs(nowS - sentAt) > 300) {
                 Log.add("Ignored an expired command.");
                 return null;
             }
+            if (reqId.length() > 64) { Log.add("Ignored a command with a bad id."); return null; }
+            int fresh = firstSeen(reqId);
+            if (fresh == 0) { Log.add("Ignored a repeated command."); return null; }      // no answer: the real one is still coming
+            if (fresh < 0) return answer(reqId, null, "Too many commands in a short time; wait a few minutes.", true);
             String name = cmd.getString("name");
             JSONObject input = cmd.optJSONObject("input");
             if (input == null) input = new JSONObject();
@@ -206,13 +232,36 @@ public final class RelayClient {
         }
     }
 
+    /** 1 = first time this id is seen (now remembered), 0 = already seen, -1 = the memory is full. Kept 10 min:
+     *  a command is accepted for 5 min either side of its timestamp, so it can still be replayed up to 10 min on. */
+    private int firstSeen(String id) {
+        long now = System.currentTimeMillis();
+        synchronized (seen) {
+            for (java.util.Iterator<Long> it = seen.values().iterator(); it.hasNext(); ) {
+                if (now - it.next() > 600_000L) it.remove(); else break;
+            }
+            if (seen.containsKey(id)) return 0;
+            if (seen.size() >= MAX_SEEN) return -1;
+            seen.put(id, now);
+            return 1;
+        }
+    }
+
+    private String legacyAnswer(String reqId, String errText) throws Exception {
+        JSONObject out = new JSONObject();
+        out.put("id", reqId);
+        out.put("is_error", true);
+        out.put("content", new DeviceTools.Result(errText, null, true).toContent());
+        return encrypt(out.toString().getBytes(StandardCharsets.UTF_8), null);
+    }
+
     private String answer(String reqId, DeviceTools.Result res, String errText, boolean isError) throws Exception {
         JSONObject out = new JSONObject();
         out.put("id", reqId);
         out.put("is_error", isError);
         if (res != null) out.put("content", res.toContent());
         else out.put("content", new DeviceTools.Result(errText, null, true).toContent());
-        return encrypt(out.toString().getBytes(StandardCharsets.UTF_8));
+        return encrypt(out.toString().getBytes(StandardCharsets.UTF_8), aad("res"));
     }
 
     // ------------------------------------------------------------------ Cloudflare relay (long-poll)
@@ -240,7 +289,7 @@ public final class RelayClient {
                     continue;
                 }
                 if (code != 200) { c.disconnect(); throw new Exception("relay answered " + code); }
-                String text = AgentRunner.readAll(c.getInputStream());
+                String text = readCapped(c.getInputStream());
                 c.disconnect();
                 backoff = 2000; wasDown = false;
                 JSONObject m = new JSONObject(text);
@@ -289,18 +338,36 @@ public final class RelayClient {
     // ------------------------------------------------------------------ relay HTTP
 
     /** Message text, or the attachment's contents when the relay stored a long message as a file. */
-    private static String body(JSONObject ev) throws Exception {
+    private String body(JSONObject ev) throws Exception {
         JSONObject att = ev.optJSONObject("attachment");
         if (att != null && att.has("url")) {
-            HttpURLConnection c = (HttpURLConnection) new URL(att.getString("url")).openConnection();
+            URL u = new URL(att.getString("url"));
+            URL base = new URL(server);
+            boolean schemeOk = "https".equals(u.getProtocol()) || ("http".equals(u.getProtocol()) && "http".equals(base.getProtocol()));
+            if (!schemeOk || !u.getHost().equalsIgnoreCase(base.getHost()))
+                throw new Exception("attachment is not on the relay server; ignored");
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            c.setInstanceFollowRedirects(false);          // a redirect could lead anywhere
             c.setConnectTimeout(20000);
             c.setReadTimeout(60000);
-            InputStream in = c.getInputStream();
-            String s = AgentRunner.readAll(in);
+            if (c.getResponseCode() != 200) { c.disconnect(); throw new Exception("attachment answered " + c.getResponseCode()); }
+            String s = readCapped(c.getInputStream());
             c.disconnect();
             return s.trim();
         }
         return ev.optString("message", "").trim();
+    }
+
+    /** Reads a response as UTF-8 text, giving up past 8 MB. */
+    private static String readCapped(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            b.write(buf, 0, n);
+            if (b.size() > MAX_MESSAGE) throw new Exception("relay message over 8 MB; ignored");
+        }
+        return new String(b.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private void publish(String topic, String text) throws Exception {
@@ -328,18 +395,25 @@ public final class RelayClient {
 
     // ------------------------------------------------------------------ crypto
 
-    private String encrypt(byte[] plain) throws Exception {
+    /** AES-GCM associated data: direction ("cmd" computer to phone, "res" phone to computer) and room. */
+    private byte[] aad(String direction) {
+        return ("phonepilot-relay-v2|" + direction + "|" + cfId).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String encrypt(byte[] plain, byte[] aad) throws Exception {
         byte[] nonce = new byte[12];
         new SecureRandom().nextBytes(nonce);
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+        if (aad != null) c.updateAAD(aad);
         return Base64.encodeToString(concat(nonce, c.doFinal(plain)), Base64.NO_WRAP);
     }
 
-    private byte[] decrypt(String b64) throws Exception {
+    private byte[] decrypt(String b64, byte[] aad) throws Exception {
         byte[] all = Base64.decode(b64, Base64.NO_WRAP);
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, all, 0, 12));
+        if (aad != null) c.updateAAD(aad);
         return c.doFinal(all, 12, all.length - 12);
     }
 

@@ -214,14 +214,80 @@ def _aes(key: bytes):
     return c
 
 
-def encrypt(key: bytes, data: bytes) -> str:
+def relay_aad(key: bytes, direction: str) -> bytes:
+    """Bound into every relay message (AES-GCM associated data): which way it goes and which room it is for, so a
+    command can't be passed off as an answer (or the reverse) and a message can't move to another room.
+    direction is "cmd" (computer to phone) or "res" (phone to computer)."""
+    return f"phonepilot-relay-v2|{direction}|{topic_id(key)}".encode()
+
+
+def encrypt(key: bytes, data: bytes, aad: bytes | None = None) -> str:
     nonce = secrets.token_bytes(12)
-    return base64.b64encode(nonce + _aes(key).encrypt(nonce, data, None)).decode()
+    return base64.b64encode(nonce + _aes(key).encrypt(nonce, data, aad)).decode()
 
 
-def decrypt(key: bytes, b64: str) -> bytes:
+def decrypt(key: bytes, b64: str, aad: bytes | None = None) -> bytes:
     raw = base64.b64decode(b64)
-    return _aes(key).decrypt(raw[:12], raw[12:], None)
+    return _aes(key).decrypt(raw[:12], raw[12:], aad)
+
+
+def _command(key: bytes, req_id: str, name: str, args: dict) -> str:
+    return encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode(),
+                   relay_aad(key, "cmd"))
+
+
+def _open_answer(key: bytes, blob: str, req_id: str) -> dict:
+    """Decrypts a relay answer and checks it is the phone's answer to this command. Raises ValueError when the
+    blob isn't a valid v2 answer (wrong key, wrong direction, tampered); SystemExit when it is an old-format
+    answer from a Phone Pilot app that needs updating."""
+    try:
+        res = json.loads(decrypt(key, blob, relay_aad(key, "res")))
+    except Exception:  # noqa: BLE001
+        try:
+            old = json.loads(decrypt(key, blob))
+        except Exception:  # noqa: BLE001
+            raise ValueError("not decryptable") from None
+        if isinstance(old, dict) and old.get("id") == req_id:
+            raise SystemExit("The phone answered in the old relay format: update the Phone Pilot app on the phone "
+                             "(Check for updates in the app), then try again. The answer was not used.")
+        raise ValueError("old-format message for another command")
+    if not isinstance(res, dict) or "name" in res or "input" in res:
+        raise ValueError("not an answer")      # a command reflected back, or junk
+    if res.get("id") != req_id:
+        raise ValueError("answer to a different command")
+    return res
+
+
+MAX_ATTACHMENT = 8 * 1024 * 1024
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allowed):
+        self.allowed = allowed
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.allowed(newurl):
+            raise urllib.error.URLError(f"refused a redirect to {urllib.parse.urlsplit(newurl).hostname}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _fetch_attachment(url: str, server: str, timeout: float) -> bytes:
+    """An ntfy attachment, fetched only from the configured ntfy server's own host (https, or http when that
+    server is itself http), without following redirects elsewhere, and at most 8 MB."""
+    srv = urllib.parse.urlsplit(server)
+
+    def allowed(u: str) -> bool:
+        p = urllib.parse.urlsplit(u)
+        return ((p.scheme == "https" or (p.scheme == "http" and srv.scheme == "http"))
+                and (p.hostname or "").lower() == (srv.hostname or "").lower() != "")
+
+    if not allowed(url):
+        raise ValueError("attachment is not on the relay server")
+    with urllib.request.build_opener(_SameHostRedirect(allowed)).open(url, timeout=timeout) as r:
+        data = r.read(MAX_ATTACHMENT + 1)
+    if len(data) > MAX_ATTACHMENT:
+        raise ValueError("attachment too large")
+    return data
 
 
 _opener = urllib.request.build_opener()
@@ -242,18 +308,13 @@ def _opener_for(url: str):
         return _opener
 
 
-def _get(url: str, timeout: float, headers: dict | None = None) -> bytes:
-    with _opener.open(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
-        return r.read()
-
-
 def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     server, key, token = parse_pairing(pairing)
     auth = {"Authorization": f"Bearer {token}"} if token else {}
     tid = topic_id(key)
     req_id = secrets.token_hex(6)
     since = int(time.time()) - 2
-    body = encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode())
+    body = _command(key, req_id, name, args)
     data = body.encode()
     headers = {"Cache": "yes", **auth}
     if len(data) > 3500:
@@ -273,14 +334,12 @@ def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
                     if ev.get("event") != "message":
                         continue
                     payload = ev.get("message", "")
-                    if ev.get("attachment", {}).get("url"):
-                        payload = _get(ev["attachment"]["url"], 60).decode()
                     try:
-                        res = json.loads(decrypt(key, payload.strip()))
-                    except Exception:
-                        continue
-                    if res.get("id") == req_id:
-                        return res
+                        if ev.get("attachment", {}).get("url"):
+                            payload = _fetch_attachment(ev["attachment"]["url"], server, 60).decode()
+                        return _open_answer(key, payload.strip(), req_id)
+                    except (ValueError, OSError):
+                        pass    # not an answer to this command (or not from this phone): skip it
                     url = f"{server}/{tid}-res/json?since={ev['id']}"
                     if time.time() > deadline:
                         break
@@ -295,7 +354,7 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     pairing = "phonepilot:cf:https://NAME.workers.dev#HEXKEY"; the Worker only ever sees encrypted text."""
     server, key, _ = parse_pairing(pairing.strip().replace("phonepilot:cf:", "phonepilot:", 1))
     req_id = secrets.token_hex(6)
-    body = encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode())
+    body = _command(key, req_id, name, args)
     req = urllib.request.Request(f"{server}/ctl/{topic_id(key)}?wait={int(timeout)}", data=body.encode(), method="POST",
                                  headers={"Content-Type": "text/plain", "User-Agent": "phonectl/1"})
     try:
@@ -313,10 +372,11 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     except urllib.error.URLError as e:
         raise SystemExit(f"Could not reach the relay at {server}: {e.reason}. If this is a cloud agent session (e.g. Claude Code on the web), add the "
                          f"relay's address ({urllib.parse.urlparse(server).hostname}) to the environment's allowed domains.")
-    res = json.loads(decrypt(key, blob))
-    if res.get("id") != req_id:
-        raise SystemExit("The relay returned the answer to a different command; try again.")
-    return res
+    try:
+        return _open_answer(key, blob, req_id)
+    except ValueError as e:
+        raise SystemExit(f"The relay's answer was refused ({e}): it is not this phone's answer to this command. "
+                         "Try again; if it keeps happening, make a new pairing code.")
 
 
 def bridge_key(token: str) -> bytes:
