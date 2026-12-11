@@ -10,7 +10,8 @@ import java.util.Locale;
  * Which windows on the screen Phone Pilot may read, tap and put in a screenshot: pure rules, no Android services
  * (so they can be tested on a plain JVM). A window is judged by its app's package:
  *
- *   - the keyboard, accessibility overlays (Phone Pilot's own status strip) and the split-screen divider are neutral;
+ *   - the keyboard, the split-screen divider and Phone Pilot's own accessibility overlays (its status strip and cards)
+ *     are neutral; another accessibility service's overlay is judged by its package like any other window;
  *   - everything else must be allowed by the Policy (an app switched on in Permissions, the system UI when
  *     Notifications and quick settings is on, Android's install dialogs when Installing apps is on, the home screen).
  *
@@ -20,9 +21,11 @@ import java.util.Locale;
 final class ScreenGuard {
     private ScreenGuard() { }
 
-    /** Whether a window of this package may be read and acted on. Neutral window types never reach it. */
+    /** Whether a window of this package may be read and acted on. Neutral windows never reach allowed(). */
     interface Policy {
         boolean allowed(String pkg);
+        /** Phone Pilot's own package (its accessibility overlays are neutral; its other windows are never allowed). */
+        boolean own(String pkg);
     }
 
     /** One window: its package ("" when Android gave no root), type, layer (higher is on top) and bounds in screen pixels. */
@@ -43,15 +46,20 @@ final class ScreenGuard {
         boolean contains(int x, int y) { return x >= l && x < r && y >= t && y < b; }
     }
 
-    /** The keyboard, accessibility overlays (including Phone Pilot's strip) and the split-screen divider. */
-    static boolean neutralType(int type) {
-        return type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
-                || type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
-                || type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER;
+    /**
+     * The keyboard, the split-screen divider, and accessibility overlays that are Phone Pilot's own (or whose package
+     * Android doesn't give, as happens briefly for the strip while it is drawn). Overlays of other accessibility
+     * services (an autofill bubble, a floating button) are not neutral: they need their app allowed.
+     */
+    static boolean neutral(String pkg, int type, Policy p) {
+        if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD || type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER)
+            return true;
+        if (type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return pkg == null || pkg.isEmpty() || p.own(pkg);
+        return false;
     }
 
     static boolean windowAllowed(String pkg, int type, Policy p) {
-        if (neutralType(type)) return true;
+        if (neutral(pkg, type, p)) return true;
         return pkg != null && !pkg.isEmpty() && p.allowed(pkg);
     }
 
@@ -67,13 +75,13 @@ final class ScreenGuard {
 
     /**
      * The package of the window a touch at (x, y) would land on, when that window is not allowed; otherwise null.
-     * Neutral windows (keyboard, strip, divider) and the system UI's bars are looked through: system gestures at the
+     * Neutral windows (keyboard, Phone Pilot's strip, divider) and the system UI's bars are looked through: system gestures at the
      * edges are judged by the Notifications and quick settings rules instead.
      */
     static String blockedAt(List<Win> wins, Policy p, int x, int y) {
         Win top = null;
         for (Win w : wins) {
-            if (neutralType(w.type) || w.pkg.equals("com.android.systemui") || !w.contains(x, y)) continue;
+            if (neutral(w.pkg, w.type, p) || w.pkg.equals("com.android.systemui") || !w.contains(x, y)) continue;
             if (top == null || w.layer > top.layer) top = w;
         }
         if (top == null || windowAllowed(top.pkg, top.type, p)) return null;

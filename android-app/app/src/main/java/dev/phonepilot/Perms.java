@@ -542,6 +542,7 @@ final class Perms {
                 }
                 return b;
             }
+            @Override public boolean own(String pkg) { return svc.getPackageName().equals(pkg); }
         };
     }
 
