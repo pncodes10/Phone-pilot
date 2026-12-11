@@ -78,6 +78,8 @@ final class Installer {
         volatile int sessionId = -1;
         volatile BroadcastReceiver receiver;
         volatile String note = "";       // appended to the final result (e.g. that the person tapped Install)
+        volatile boolean personTaps;     // a new app whose package wasn't declared: only the person may tap Install
+        volatile boolean committed;      // the session was handed to Android (cancelling may then be too late)
         synchronized void finish(boolean err, String msg) {
             if (result != null) return;
             error = err;
@@ -119,6 +121,15 @@ final class Installer {
     boolean running() {
         Job j = job;
         return j != null && j.result == null && !j.cancelled;
+    }
+
+    /**
+     * Package name of the app the running install is waiting for the person to approve (new, and not declared with
+     * package=), or null. While it is set, the agent may not act in the package installer (Perms).
+     */
+    String awaitingPerson() {
+        Job j = job;
+        return j != null && j.result == null && !j.cancelled && j.personTaps ? j.pkg : null;
     }
 
     /** Ends the install that is running, if any: it abandons the session and deletes its files. Never blocks. */
@@ -284,6 +295,7 @@ final class Installer {
             // Phone Pilot taps Install only for an update of an installed app (Android requires the same signing key) or
             // for the package the caller declared; any other new app is left for the person to approve.
             final boolean autoTap = confirm && (declaredPkg.equals(info.packageName) || before != null);
+            j.personTaps = !(declaredPkg.equals(info.packageName) || before != null);
             if (confirm && !autoTap)
                 j.note = " Phone Pilot did not tap Install itself: " + info.packageName + " is not installed yet and the "
                         + "request didn't declare package=" + info.packageName + ", so the person had to approve it.";
