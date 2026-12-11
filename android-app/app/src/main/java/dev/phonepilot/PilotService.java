@@ -905,22 +905,23 @@ public class PilotService extends AccessibilityService {
     }
 
     public String tap(int x, int y) {
-        String covered = coveredAt(x, y);
+        String covered = coveredAt(x, y, "tapped");
         if (covered != null) return covered;
         return gesture(x, y, x, y, 60) ? "Tapped (" + x + "," + y + ")." : "Tap failed.";
     }
 
     /**
      * Why a finger tap at (x, y) would land on a window of an app that is off, or null. Covers the taps that don't go
-     * through Perms' coordinate check: tap_id on a screenshot grid cell, and clickNode's fallback tap at a node's centre.
+     * through Perms' coordinate check: tap_id on a screenshot grid cell, clickNode's fallback tap at a node's centre, and
+     * each swipe of scroll / scroll_to (whose start point is only known when it is made).
      */
-    private String coveredAt(int x, int y) {
+    private String coveredAt(int x, int y, String what) {
         List<ScreenGuard.Win> wins = windowSnapshot();
         if (wins == null) return null;
         String pkg = ScreenGuard.blockedAt(wins, Perms.policy(this), x, y);
         if (pkg == null) return null;
-        Log.add("Refused a tap at (" + x + "," + y + "): covered by " + pkg + ".");
-        return "Not tapped: (" + x + "," + y + ") is covered by a window of " + pkg + ", which is not enabled for Phone "
+        Log.add("Refused a touch at (" + x + "," + y + "): covered by " + pkg + ".");
+        return "Not " + what + ": (" + x + "," + y + ") is covered by a window of " + pkg + ", which is not enabled for Phone "
                 + "Pilot (a floating bubble, overlay or pop-up). Nothing was done. Ask the user to close it.";
     }
 
@@ -939,6 +940,8 @@ public class PilotService extends AccessibilityService {
     public String scroll(String direction) {
         int[] g = scrollGesture(direction, scrollArea());
         if (g == null) return "direction must be up, down, left or right";
+        String covered = coveredAt(g[0], g[1], "scrolled");
+        if (covered != null) return covered;
         return swipe(g[0], g[1], g[2], g[3], g[4]);
     }
 
@@ -953,6 +956,12 @@ public class PilotService extends AccessibilityService {
             case "right": return new int[]{a.left + (int) (w * 0.80), cy, a.left + (int) (w * 0.20), cy, 300};
             default: return null;
         }
+    }
+
+    /** {start x, start y} of the swipe scroll(direction) would make right now, or null for a bad direction (guards). */
+    int[] scrollStart(String direction) {
+        int[] g = scrollGesture(direction, scrollArea());
+        return g == null ? null : new int[]{g[0], g[1]};
     }
 
     /** {start y, end y} of the swipe scroll(direction) would make right now, or null for a bad direction (guards). */

@@ -466,11 +466,16 @@ final class Perms {
         return act ? coveredStart(svc, name, in) : null;
     }
 
-    /** A tap, long press, swipe or drag that starts on a window of an app that is off (a chat head, a floating video). */
+    /** A tap, long press, swipe, drag or scroll that starts on a window of an app that is off (a chat head, a floating video). */
     private static Refusal coveredStart(PilotService svc, String name, JSONObject in) {
         int x, y;
         if (name.equals("tap") || name.equals("long_press")) { x = in.optInt("x", -1); y = in.optInt("y", -1); }
         else if (name.equals("swipe") || name.equals("drag")) { x = in.optInt("x1", -1); y = in.optInt("y1", -1); }
+        else if (name.equals("scroll") || name.equals("scroll_to")) {       // where the swipe it makes would start
+            int[] st = svc.scrollStart(in.optString("direction", name.equals("scroll_to") ? "down" : ""));
+            if (st == null) return null;
+            x = st[0]; y = st[1];
+        }
         else return null;
         if (x < 0 || y < 0) return null;
         List<ScreenGuard.Win> wins = svc.windowSnapshot();
