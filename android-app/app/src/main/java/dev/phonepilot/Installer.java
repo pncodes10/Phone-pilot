@@ -370,7 +370,10 @@ final class Installer {
     }
 
     private static String cancelText(Job j) {
-        return "Install cancelled: " + j.cancelWhy + " Nothing was installed.";
+        if (!j.committed) return "Install cancelled: " + j.cancelWhy + " Nothing was installed.";
+        String app = j.pkg == null || j.pkg.isEmpty() ? "the app" : j.pkg;
+        return "Install cancelled: " + j.cancelWhy + " It had already been handed to Android, which may have finished it "
+                + "anyway: check whether " + app + " is installed (list_apps) before assuming it isn't.";
     }
 
     /** If the install was cancelled (or Installing apps went off, or the user paused): abandon it, say so, return true. */
@@ -614,6 +617,7 @@ final class Installer {
             Intent cb = new Intent(action).setPackage(svc.getPackageName());
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             PendingIntent pend = PendingIntent.getBroadcast(svc, id, cb, flags);
+            j.committed = true;                    // from here a cancel may be too late (Android may finish it anyway)
             s.commit(pend.getIntentSender());
         } catch (IOException | RuntimeException e) {
             s.abandon();
