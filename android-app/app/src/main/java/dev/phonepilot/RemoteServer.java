@@ -68,7 +68,8 @@ public final class RemoteServer {
         if (server != null) return;
         this.token = token;
         this.key = BridgeSig.key(token);
-        synchronized (nonces) { nonces.clear(); }
+        // The nonce memory is kept across stop/start (Stop, the bridge switch, a new token): clearing it would let a
+        // request captured just before a restart with the same token be replayed within the clock window.
         final ServerSocket ss = new ServerSocket();
         ss.setReuseAddress(true);
         ss.bind(new InetSocketAddress(PORT));

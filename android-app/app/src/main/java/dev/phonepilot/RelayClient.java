@@ -50,8 +50,9 @@ public final class RelayClient {
     private boolean cf;
     private String cfId;
     private static final long MAX_MESSAGE = 8L * 1024 * 1024;    // largest relay message or attachment we read
-    private static final int MAX_SEEN = 1024;
-    /** Ids of commands already run (id -> time first seen, ms): a repeated command is not run again. */
+    private static final int MAX_SEEN = 4096;     // above the 120 commands a minute the Cloudflare relay allows, for 10 min
+    /** Ids of commands already run (id -> time first seen, ms): a repeated command is not run again. Kept across
+     *  stop/start (Stop, the relay switch, a new code), so a command sent before Stop can't be replayed after it. */
     private final java.util.LinkedHashMap<String, Long> seen = new java.util.LinkedHashMap<>();
 
     RelayClient(PilotService svc) { this.svc = svc; }
@@ -97,7 +98,6 @@ public final class RelayClient {
         cmdTopic = id + "-cmd";
         resTopic = id + "-res";
         cfId = id;
-        synchronized (seen) { seen.clear(); }
         running = true;
         try {
             android.os.PowerManager pm = (android.os.PowerManager) svc.getSystemService(android.content.Context.POWER_SERVICE);
@@ -119,7 +119,6 @@ public final class RelayClient {
     public synchronized void stop() {
         if (!running) return;
         running = false;
-        synchronized (seen) { seen.clear(); }
         try { if (cpu != null && cpu.isHeld()) cpu.release(); } catch (Exception ignored) { }
         HttpURLConnection c = stream;
         if (c != null) c.disconnect();
