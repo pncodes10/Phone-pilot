@@ -1105,6 +1105,16 @@ public class PilotService extends AccessibilityService {
             return Outcome.fail("This is a password or PIN field. Phone Pilot never types into those: ask the person "
                     + "to type it themselves (ask_user), then carry on. Nothing was typed.");
         }
+        // The focused field may be in a window of an app that is off (a chat bubble's reply box): Perms judges such
+        // overlays by the app behind them, so check the field's own window here, like reads and taps do.
+        AccessibilityWindowInfo tw = target.getWindow();
+        String tp = target.getPackageName() == null ? "" : target.getPackageName().toString();
+        if (!ScreenGuard.windowAllowed(tp, tw == null ? AccessibilityWindowInfo.TYPE_APPLICATION : tw.getType(), Perms.policy(this))) {
+            Log.add("Refused to type into a field of " + (tp.isEmpty() ? "an unknown window" : tp) + ".");
+            return Outcome.fail("The text field is in a window of " + (tp.isEmpty() ? "an unknown app" : tp) + ", which is "
+                    + "not enabled for Phone Pilot (a floating bubble, overlay or pop-up). Nothing was typed. Tap a field "
+                    + "in the app you are testing first, or ask the user to close that window.");
+        }
         if (!target.isFocused()) target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         String value = text;
         if (append && target.getText() != null && !target.isShowingHintText()) value = target.getText() + text;
