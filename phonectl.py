@@ -9,7 +9,7 @@ API key: it runs this script once per action.
     python phonectl.py PAIRING wait_for text="Saved" timeout=5
     python phonectl.py PAIRING type_text '{"text": "Box A", "id": 3}'
     python phonectl.py PAIRING screenshot --out shot.jpg
-    python phonectl.py PAIRING install_apk app/build/app-debug.apk   # or a .zip, or an https:// link
+    python phonectl.py PAIRING install_apk app/build/app-debug.apk package=com.example.app   # or a .zip, or an https:// link
     python phonectl.py run test.yaml            # replay a test script, no AI agent needed
 
 PAIRING is the text the app shows, e.g. "phonepilot:https://ntfy.sh#3fa9..." or
@@ -214,14 +214,80 @@ def _aes(key: bytes):
     return c
 
 
-def encrypt(key: bytes, data: bytes) -> str:
+def relay_aad(key: bytes, direction: str) -> bytes:
+    """Bound into every relay message (AES-GCM associated data): which way it goes and which room it is for, so a
+    command can't be passed off as an answer (or the reverse) and a message can't move to another room.
+    direction is "cmd" (computer to phone) or "res" (phone to computer)."""
+    return f"phonepilot-relay-v2|{direction}|{topic_id(key)}".encode()
+
+
+def encrypt(key: bytes, data: bytes, aad: bytes | None = None) -> str:
     nonce = secrets.token_bytes(12)
-    return base64.b64encode(nonce + _aes(key).encrypt(nonce, data, None)).decode()
+    return base64.b64encode(nonce + _aes(key).encrypt(nonce, data, aad)).decode()
 
 
-def decrypt(key: bytes, b64: str) -> bytes:
+def decrypt(key: bytes, b64: str, aad: bytes | None = None) -> bytes:
     raw = base64.b64decode(b64)
-    return _aes(key).decrypt(raw[:12], raw[12:], None)
+    return _aes(key).decrypt(raw[:12], raw[12:], aad)
+
+
+def _command(key: bytes, req_id: str, name: str, args: dict) -> str:
+    return encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode(),
+                   relay_aad(key, "cmd"))
+
+
+def _open_answer(key: bytes, blob: str, req_id: str) -> dict:
+    """Decrypts a relay answer and checks it is the phone's answer to this command. Raises ValueError when the
+    blob isn't a valid v2 answer (wrong key, wrong direction, tampered); SystemExit when it is an old-format
+    answer from a Phone Pilot app that needs updating."""
+    try:
+        res = json.loads(decrypt(key, blob, relay_aad(key, "res")))
+    except Exception:  # noqa: BLE001
+        try:
+            old = json.loads(decrypt(key, blob))
+        except Exception:  # noqa: BLE001
+            raise ValueError("not decryptable") from None
+        if isinstance(old, dict) and old.get("id") == req_id:
+            raise SystemExit("The phone answered in the old relay format: update the Phone Pilot app on the phone "
+                             "(Check for updates in the app), then try again. The answer was not used.")
+        raise ValueError("old-format message for another command")
+    if not isinstance(res, dict) or "name" in res or "input" in res:
+        raise ValueError("not an answer")      # a command reflected back, or junk
+    if res.get("id") != req_id:
+        raise ValueError("answer to a different command")
+    return res
+
+
+MAX_ATTACHMENT = 8 * 1024 * 1024
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allowed):
+        self.allowed = allowed
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.allowed(newurl):
+            raise urllib.error.URLError(f"refused a redirect to {urllib.parse.urlsplit(newurl).hostname}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _fetch_attachment(url: str, server: str, timeout: float) -> bytes:
+    """An ntfy attachment, fetched only from the configured ntfy server's own host (https, or http when that
+    server is itself http), without following redirects elsewhere, and at most 8 MB."""
+    srv = urllib.parse.urlsplit(server)
+
+    def allowed(u: str) -> bool:
+        p = urllib.parse.urlsplit(u)
+        return ((p.scheme == "https" or (p.scheme == "http" and srv.scheme == "http"))
+                and (p.hostname or "").lower() == (srv.hostname or "").lower() != "")
+
+    if not allowed(url):
+        raise ValueError("attachment is not on the relay server")
+    with urllib.request.build_opener(_SameHostRedirect(allowed)).open(url, timeout=timeout) as r:
+        data = r.read(MAX_ATTACHMENT + 1)
+    if len(data) > MAX_ATTACHMENT:
+        raise ValueError("attachment too large")
+    return data
 
 
 _opener = urllib.request.build_opener()
@@ -242,18 +308,13 @@ def _opener_for(url: str):
         return _opener
 
 
-def _get(url: str, timeout: float, headers: dict | None = None) -> bytes:
-    with _opener.open(urllib.request.Request(url, headers=headers or {}), timeout=timeout) as r:
-        return r.read()
-
-
 def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     server, key, token = parse_pairing(pairing)
     auth = {"Authorization": f"Bearer {token}"} if token else {}
     tid = topic_id(key)
     req_id = secrets.token_hex(6)
     since = int(time.time()) - 2
-    body = encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode())
+    body = _command(key, req_id, name, args)
     data = body.encode()
     headers = {"Cache": "yes", **auth}
     if len(data) > 3500:
@@ -273,21 +334,20 @@ def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
                     if ev.get("event") != "message":
                         continue
                     payload = ev.get("message", "")
-                    if ev.get("attachment", {}).get("url"):
-                        payload = _get(ev["attachment"]["url"], 60).decode()
                     try:
-                        res = json.loads(decrypt(key, payload.strip()))
-                    except Exception:
-                        continue
-                    if res.get("id") == req_id:
-                        return res
+                        if ev.get("attachment", {}).get("url"):
+                            payload = _fetch_attachment(ev["attachment"]["url"], server, 60).decode()
+                        return _open_answer(key, payload.strip(), req_id)
+                    except (ValueError, OSError):
+                        pass    # not an answer to this command (or not from this phone): skip it
                     url = f"{server}/{tid}-res/json?since={ev['id']}"
                     if time.time() > deadline:
                         break
         except (TimeoutError, OSError):
             continue
     raise SystemExit(f"No answer from the phone within {timeout:.0f}s. Is relay mode on and the phone online? "
-                     f"An expired or replaced pairing code is another possible cause. {EXPIRED_HINT}")
+                     f"An expired or replaced pairing code is another possible cause, and so is a Phone Pilot app "
+                     f"older than this phonectl (it can't read the new message format: update the app). {EXPIRED_HINT}")
 
 
 def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
@@ -295,7 +355,7 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     pairing = "phonepilot:cf:https://NAME.workers.dev#HEXKEY"; the Worker only ever sees encrypted text."""
     server, key, _ = parse_pairing(pairing.strip().replace("phonepilot:cf:", "phonepilot:", 1))
     req_id = secrets.token_hex(6)
-    body = encrypt(key, json.dumps({"id": req_id, "t": int(time.time()), "name": name, "input": args}).encode())
+    body = _command(key, req_id, name, args)
     req = urllib.request.Request(f"{server}/ctl/{topic_id(key)}?wait={int(timeout)}", data=body.encode(), method="POST",
                                  headers={"Content-Type": "text/plain", "User-Agent": "phonectl/1"})
     try:
@@ -305,59 +365,114 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
         msg = e.read().decode(errors="replace")[:200]
         hint = {503: " (In Phone Pilot: is relay mode on, and is the phone online and unlocked? An expired or replaced "
                      "pairing code is another possible cause: " + EXPIRED_HINT + ")",
-                504: " (The phone didn't answer in time. An expired or replaced pairing code is one possible cause: "
-                     + EXPIRED_HINT + ")",
+                504: " (The phone didn't answer in time. An expired or replaced pairing code is one possible cause, "
+                     "and so is a Phone Pilot app older than this phonectl (update the app): " + EXPIRED_HINT + ")",
                 429: " (Too many commands in the last minute; wait about 30 s.)",
                 403: " (Blocked before reaching the relay: check that this environment allows the relay's address.)"}.get(e.code, "")
         raise SystemExit(f"Relay answered {e.code}: {msg}{hint}")
     except urllib.error.URLError as e:
         raise SystemExit(f"Could not reach the relay at {server}: {e.reason}. If this is a cloud agent session (e.g. Claude Code on the web), add the "
                          f"relay's address ({urllib.parse.urlparse(server).hostname}) to the environment's allowed domains.")
-    res = json.loads(decrypt(key, blob))
-    if res.get("id") != req_id:
-        raise SystemExit("The relay returned the answer to a different command; try again.")
-    return res
+    try:
+        return _open_answer(key, blob, req_id)
+    except ValueError as e:
+        raise SystemExit(f"The relay's answer was refused ({e}): it is not this phone's answer to this command. "
+                         "Try again; if it keeps happening, make a new pairing code.")
+
+
+def bridge_key(token: str) -> bytes:
+    """The signing key for the Wi-Fi bridge. The token itself is never sent."""
+    return hmac.new(token.encode(), b"phonepilot-bridge-v1", hashlib.sha256).digest()
+
+
+def bridge_request_sig(key: bytes, method: str, path: str, ts: str, nonce: str, body_sha: str) -> str:
+    return hmac.new(key, f"{method}\n{path}\n{ts}\n{nonce}\n{body_sha}".encode(), hashlib.sha256).hexdigest()
+
+
+def bridge_response_sig(key: bytes, nonce: str, status: int, body: bytes) -> str:
+    return hmac.new(key, f"resp\n{nonce}\n{status}\n{hashlib.sha256(body).hexdigest()}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _bridge_parts(target: str) -> tuple:
+    url, _, token = target[len("bridge:"):].strip().rpartition("#")
+    if not url.startswith("http") or not token:
+        raise SystemExit('Bad bridge address. Use "bridge:https://ADDRESS#TOKEN".')
+    return url.rstrip("/"), token
+
+
+def _bridge_request(target: str, method: str, path: str, data: bytes = b"", file: str = "",
+                    timeout: float = 90, headers: dict | None = None) -> bytes:
+    """One signed request to the phone's Wi-Fi bridge; returns the response body, which must carry the
+    phone's signature for this request (anything else is refused, so a machine on the path can't answer)."""
+    base, token = _bridge_parts(target)
+    key = bridge_key(token)
+    ts, nonce = str(int(time.time())), secrets.token_hex(16)
+    body_sha = _file_sha256(file) if file else hashlib.sha256(data).hexdigest()
+    full = base + path
+    parts = urllib.parse.urlsplit(full)
+    signed_path = parts.path + ("?" + parts.query if parts.query else "")
+    hdrs = {"X-PP-Time": ts, "X-PP-Nonce": nonce, "X-PP-Body-SHA256": body_sha,
+            "X-PP-Sig": bridge_request_sig(key, method, signed_path, ts, nonce, body_sha)}
+    hdrs.update(headers or {})
+    if file:
+        hdrs["Content-Length"] = str(os.path.getsize(file))
+    fh = open(file, "rb") if file else None
+    try:
+        req = urllib.request.Request(full, method=method, data=fh if fh else (data if method == "POST" else None),
+                                     headers=hdrs)
+        try:
+            with _opener_for(base).open(req, timeout=timeout) as r:
+                body, status, got = r.read(), r.status, r.headers.get("X-PP-Resp-Sig")
+        except urllib.error.HTTPError as e:
+            body, status, got = e.read(), e.code, e.headers.get("X-PP-Resp-Sig")
+    finally:
+        if fh:
+            fh.close()
+    # Compared as bytes: a header with non-ASCII characters (from whatever answered) must fail the check, not crash.
+    ok = bool(got) and hmac.compare_digest(got.encode("utf-8", "replace"),
+                                           bridge_response_sig(key, nonce, status, body).encode())
+    if status == 200:
+        if not ok:
+            raise SystemExit("The bridge's answer was not signed by this phone (a different device, or something on "
+                             "the network changed it), so it was thrown away. " + EXPIRED_HINT)
+        return body
+    msg = ""
+    try:
+        msg = str(json.loads(body.decode(errors="replace")).get("error", ""))
+    except Exception:  # noqa: BLE001
+        pass
+    if ok:
+        if msg.startswith(EXPIRED_PREFIX):
+            raise SystemExit(msg)
+        raise SystemExit(f"Bridge answered {status}: {msg}")
+    if status == 401 and "missing or wrong token" in msg:
+        raise SystemExit("Bridge answered 401: this Phone Pilot app is older than the signed-request bridge; update "
+                         "the app on the phone (Check for updates in the app), then try again.")
+    raise SystemExit(f"Bridge answered {status} without the phone's signature, so treat this text as unverified "
+                     f"(wrong or replaced token, clock differing by more than 2 minutes, or an old phone app): "
+                     f"{msg[:200]!r}. {EXPIRED_HINT}")
 
 
 def call_bridge(target: str, name: str, args: dict, timeout: float = 90) -> dict:
     """Direct mode: talk to the app's Wi-Fi bridge, e.g. through a Cloudflare tunnel.
     target = "bridge:https://xyz.trycloudflare.com#BRIDGE_TOKEN"."""
-    url, _, token = target[len("bridge:"):].strip().rpartition("#")
-    if not url.startswith("http") or not token:
-        raise SystemExit('Bad bridge address. Use "bridge:https://ADDRESS#TOKEN".')
-    req = urllib.request.Request(url.rstrip("/") + "/call", method="POST",
-                                 data=json.dumps({"name": name, "input": args}).encode(),
-                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    try:
-        with _opener_for(url).open(req, timeout=timeout) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise SystemExit(_bridge_error(e))
-
-
-def _bridge_error(e) -> str:
-    """The bridge's own error text; a 401 says whether the token expired or is wrong."""
-    try:
-        msg = json.loads(e.read().decode(errors="replace")).get("error", "")
-    except Exception:  # noqa: BLE001
-        msg = ""
-    if msg.startswith(EXPIRED_PREFIX):
-        return msg
-    if e.code == 401:
-        return f"Bridge answered 401: {msg or 'wrong token'}. {EXPIRED_HINT}"
-    return f"Bridge answered {e.code}: {msg}"
+    return json.loads(_bridge_request(target, "POST", "/call", json.dumps({"name": name, "input": args}).encode(),
+                                      timeout=timeout, headers={"Content-Type": "application/json"}))
 
 
 def list_tools(pairing: str, timeout: float = 30) -> list:
     """The phone's tool definitions (name, description, input_schema)."""
     if pairing.strip().startswith("bridge:"):
-        url, _, token = pairing.strip()[len("bridge:"):].rpartition("#")
-        req = urllib.request.Request(url.rstrip("/") + "/tools", headers={"Authorization": f"Bearer {token}"})
-        try:
-            with _opener_for(url).open(req, timeout=timeout) as r:
-                return json.loads(r.read())["tools"]
-        except urllib.error.HTTPError as e:
-            raise SystemExit(_bridge_error(e))
+        return json.loads(_bridge_request(pairing.strip(), "GET", "/tools", timeout=timeout))["tools"]
     res = transport(pairing)(pairing, "_tools", {}, timeout)
     if res.get("is_error") and result_text(res).startswith(EXPIRED_PREFIX):
         raise SystemExit(result_text(res))
@@ -388,39 +503,81 @@ def send(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
     return fn(pairing, name, args, timeout)
 
 
+UPLOAD_EXTENSIONS = (".apk", ".apks", ".xapk", ".zip")
+# Folders (besides the working directory and PHONE_PILOT_FILES) that uploads may come from: the folder of the
+# test script being run.
+EXTRA_UPLOAD_ROOTS: list = []
+
+
+def check_upload_path(path: str) -> str:
+    """The real path of a local file that may be sent to the phone, or SystemExit saying why not.
+
+    Only app builds (.apk/.apks/.xapk/.zip that start with the zip signature) under the working directory, a folder
+    in PHONE_PILOT_FILES (separated by os.pathsep) or the running script's folder, with no hidden (dot) folder or
+    file below that root: so a prompt-injected or shared script can't send ~/.ssh or ~/.aws to the phone, and
+    symlinks can't point out of the allowed folders."""
+    real = os.path.realpath(os.path.expanduser(path))
+    roots = [os.getcwd()] + [r for r in os.environ.get("PHONE_PILOT_FILES", "").split(os.pathsep) if r.strip()] \
+        + list(EXTRA_UPLOAD_ROOTS)
+    how = ("Only app builds (.apk, .apks, .xapk, .zip) inside the current folder, a folder listed in the "
+           "PHONE_PILOT_FILES environment variable (separate several with '" + os.pathsep + "'), or the test "
+           "script's folder can be sent to the phone.")
+    if not real.lower().endswith(UPLOAD_EXTENSIONS):
+        raise SystemExit(f"Not sending {path}: it is not an .apk, .apks, .xapk or .zip file. {how}")
+    if not os.path.isfile(real):
+        raise SystemExit(f"No such file: {path}")
+    inside = None
+    for r in roots:
+        rr = os.path.realpath(os.path.expanduser(r))
+        if real == rr or real.startswith(rr.rstrip(os.sep) + os.sep):
+            inside = rr
+            break
+    if inside is None:
+        raise SystemExit(f"Not sending {path} (resolves to {real}): it is outside the allowed folders. {how}")
+    hidden = [c for c in os.path.relpath(real, inside).split(os.sep) if c.startswith(".")]
+    if hidden:
+        raise SystemExit(f"Not sending {path}: it is inside a hidden folder or file ({hidden[0]}). {how}")
+    with open(real, "rb") as f:
+        if f.read(4) != b"PK\x03\x04":
+            raise SystemExit(f"Not sending {path}: it is not an APK or zip file (it doesn't start with the zip "
+                             f"signature).")
+    return real
+
+
 def upload(target: str, path: str, timeout: float = 600) -> str:
     """Send a local file to the phone (Wi-Fi bridge only). Returns the name install_apk file= takes."""
     if not target.strip().startswith("bridge:"):
         raise SystemExit("Sending a file needs the Wi-Fi bridge (bridge:...). In relay mode pass a url instead.")
-    url, _, token = target[len("bridge:"):].strip().rpartition("#")
+    path = check_upload_path(path)
     size = os.path.getsize(path)
     print(f"[uploading {os.path.basename(path)}, {size / 1048576:.1f} MB]", file=sys.stderr)
-    with open(path, "rb") as f:
-        req = urllib.request.Request(
-            url.rstrip("/") + "/upload?name=" + urllib.parse.quote(os.path.basename(path)), method="POST", data=f,
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/octet-stream",
-                     "Content-Length": str(size)})
-        try:
-            with _opener_for(url).open(req, timeout=timeout) as r:
-                return json.loads(r.read())["file"]
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")
-            if e.code == 404:
-                detail += " (this Phone Pilot is older than 0.11; update it to send files)"
-            raise SystemExit(f"Upload failed: HTTP {e.code} {detail}")
+    try:
+        body = _bridge_request(target.strip(), "POST", "/upload?name=" + urllib.parse.quote(os.path.basename(path)),
+                               file=path, timeout=timeout, headers={"Content-Type": "application/octet-stream"})
+    except SystemExit as e:
+        msg = str(e)
+        if "Bridge answered 404" in msg:
+            msg += " (this Phone Pilot is older than 0.11; update it to send files)"
+        raise SystemExit(f"Upload failed: {msg}")
+    return json.loads(body)["file"]
 
 
 def install(pairing: str, args: dict, timeout: float = 90) -> dict:
     """install_apk with a local .apk/.zip (sent first), a url, or check=true; waits until it's done."""
     args = dict(args)
     src = str(args.pop("source", "") or "")
-    if src.startswith(("http://", "https://")):
+    if src.lower().startswith("http://"):
+        raise SystemExit("Plain http:// links are refused (anyone on the network could swap the file). Use an https:// "
+                         "link, or give the local file: it is sent over the Wi-Fi bridge.")
+    if src.startswith("https://"):
         args.setdefault("url", src)
     elif src:
         args["file"] = src
     f = str(args.get("file", "") or "")
     if f and os.path.exists(os.path.expanduser(f)):
-        args["file"] = upload(pairing, os.path.expanduser(f))
+        local = check_upload_path(f)
+        args.setdefault("sha256", _file_sha256(local))      # the phone checks what it received against this
+        args["file"] = upload(pairing, local)
     elif f and ("/" in f or f.lower().endswith((".apk", ".zip", ".apks")) and not f.startswith("up-")):
         raise SystemExit(f"No such file: {f}")
     fn = transport(pairing)
@@ -437,11 +594,37 @@ def result_text(res: dict) -> str:
     return "\n".join(b.get("text", "") for b in res.get("content", []) if b.get("type") == "text")
 
 
+def write_private(path: str, data: bytes) -> None:
+    """Write a file owner-only, without following a symlink left at that name."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
+def private_temp_image() -> str:
+    """A new, unpredictable .jpg path in a per-user folder that only this user can use (never a fixed /tmp name)."""
+    import tempfile
+    uid = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")
+    d = os.path.join(tempfile.gettempdir(), f"phonepilot-{uid}")
+    try:
+        os.mkdir(d, 0o700)
+    except FileExistsError:
+        pass
+    st = os.lstat(d)
+    import stat
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+        raise SystemExit(f"{d} exists but is not your own folder; pass --out to choose where the screenshot goes.")
+    if hasattr(os, "chmod") and (st.st_mode & 0o077):
+        os.chmod(d, 0o700)
+    fd, path = tempfile.mkstemp(suffix=".jpg", prefix="screenshot-", dir=d)
+    os.close(fd)
+    return path
+
+
 def save_image(res: dict, path: str) -> str | None:
     for block in res.get("content", []):
         if block.get("type") == "image":
-            with open(path, "wb") as f:
-                f.write(base64.b64decode(block["source"]["data"]))
+            write_private(path, base64.b64decode(block["source"]["data"]))
             return os.path.abspath(path)
     return None
 
@@ -460,7 +643,7 @@ MAIN_PARAM = {
 # Tools whose bare values fill several parameters in order: "tap 540 1820".
 POSITIONAL = {"tap": ("x", "y"), "long_press": ("x", "y"), "swipe": ("x1", "y1", "x2", "y2"),
               "drag": ("x1", "y1", "x2", "y2")}
-TEXT_KEYS = {"message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels",
+TEXT_KEYS = {"package", "sha256", "message", "alert", "text", "res_id", "app", "url", "direction", "button", "filter", "labels",
              "name", "into", "description"}
 
 
@@ -763,6 +946,7 @@ def send_unpaused(pairing: str, tool: str, args: dict, timeout: float, max_wait:
 
 def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, timeout: float) -> int:
     script = load_script(path)
+    EXTRA_UPLOAD_ROOTS.append(os.path.dirname(os.path.realpath(path)))   # install: steps may use files next to the script
     app = script.get("app")
     default_timeout = float(script.get("timeout", 3))
     dismiss = [str(x) for x in (script.get("dismiss") or [])]   # popups to close before each step
@@ -925,12 +1109,20 @@ def main() -> None:
         ap.add_argument("--keep-going", action="store_true", help="carry on after a failed step")
         ap.add_argument("--out-dir", help="where failure screenshots go (default: next to the script)")
         ap.add_argument("--timeout", type=float, default=90, help="seconds to wait for each phone answer")
+        ap.add_argument("--allow-script-pairing", action="store_true",
+                        help="use the script's own 'pairing:' when none is given (off by default: a script from "
+                             "someone else could point the run, and the files it installs, at their server)")
         a = ap.parse_args(argv)
         pairing = env_pairing if a.pairing == "-" else a.pairing
         if not pairing:
-            pairing = str(load_script(a.script).get("pairing") or "")
+            in_script = str(load_script(a.script).get("pairing") or "")
+            if in_script and a.allow_script_pairing:
+                pairing = in_script
+            elif in_script:
+                print("Ignoring the 'pairing:' in the script (add --allow-script-pairing to use it).", file=sys.stderr)
         if not pairing:
-            raise SystemExit("No pairing: pass it first, set PHONE_PAIRING, or add 'pairing:' to the script.")
+            raise SystemExit("No pairing: pass it first or set PHONE_PAIRING (a 'pairing:' in the script is used only "
+                             "with --allow-script-pairing).")
         sys.exit(run_script(pairing, a.script, a.keep_going, a.out_dir, a.timeout))
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -942,7 +1134,7 @@ def main() -> None:
                                  "commands with a lone + to send them as one batch: "
                                  "tap_text Edit + type_text x + tap_text Save")
     ap.add_argument("input", nargs="*", help="tool arguments as JSON, or key=value pairs")
-    ap.add_argument("--out", help="where to save a screenshot (default: phonepilot-screenshot.jpg in the "
+    ap.add_argument("--out", help="where to save a screenshot (default: a new file in a private per-user folder in the "
                                   "system temp folder, so nothing lands in your project)")
     ap.add_argument("--timeout", type=float, default=90)
     ap.add_argument("--dismiss", help='with + chains or batch: popups to close before each step, e.g. "Not now,Skip"')
@@ -1023,10 +1215,8 @@ def main() -> None:
     for block in res.get("content", []):
         if block.get("type") == "image":
             if not a.out:
-                import tempfile
-                a.out = os.path.join(tempfile.gettempdir(), "phonepilot-screenshot.jpg")
-            with open(a.out, "wb") as f:
-                f.write(base64.b64decode(block["source"]["data"]))
+                a.out = private_temp_image()
+            write_private(a.out, base64.b64decode(block["source"]["data"]))
             print(f"[screenshot saved to {os.path.abspath(a.out)}]")
         elif block.get("type") == "text":
             print(block["text"])

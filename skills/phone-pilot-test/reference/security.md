@@ -10,7 +10,11 @@ report them plainly, never to get around them.
 1. **The user starts every session.** Relay mode or the Wi-Fi bridge is off until they turn it on. **Stop** ends it,
    **Pause** holds your commands, and a status strip shows every action you take.
 2. **Pairing codes expire after 24 hours.** Messages over the relay are end-to-end encrypted (AES-256-GCM) with the
-   code, so the relay can't read or change them. **Forget this computer** on the phone cancels a code at once.
+   code, so the relay can't read or change them; messages are bound to their direction and room, and the phone
+   runs each command once, so replayed or reflected messages are refused. The Wi-Fi bridge never sends its token: requests are signed and
+   can't be replayed, and it accepts only private-network addresses, but on a direct connection (no tunnel) its plain
+   HTTP lets people on the same Wi-Fi read screen contents, so use an https tunnel on untrusted networks.
+   **Forget this computer** on the phone cancels a code at once.
 3. **Permissions, set only on the phone.** Changes need the user's fingerprint, face or screen lock, and no tool
    can change them:
    - **Apps:** every app starts off. In an app that is off, every action and every screen read is refused.
@@ -18,9 +22,10 @@ report them plainly, never to get around them.
      its own switch.
    - **Installing apps:** off by default.
    - **Allowed websites:** none by default. `open_url` and browser pages are checked against the list.
-   - **Home screen** (from app 0.25): off by default. Off, the home screen can be read but not acted on. On, you may
-     `drag`, swipe and scroll there, never tap, long-press or type, and never drag from or to the top 12% of the
-     screen (Remove / Uninstall). It rearranges the user's real layout: only do it when they asked for it.
+   - **Home screen** (from app 0.25): off by default. Off, the home screen can be neither read nor acted on (widgets can show other apps' content); Recents is never readable. On, the home screen is read as the owner chose, so its widgets are visible to you. You may
+     `drag`, swipe and scroll there, never tap, long-press or type, and never drag, swipe or scroll from or to the top
+     12% of the screen (Remove / Uninstall). A slow swipe (over the long-press time) is refused: it would pick an
+     icon up, so use `drag` for that. It rearranges the user's real layout: only do it when they asked for it.
    - **Notifications and quick settings:** off by default. Notifications can hold one-time codes.
 4. **Always blocked, and can't be switched on:**
    - typing into or reading password and PIN fields;

@@ -77,6 +77,7 @@ public class PilotService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
+        Log.init(this);
         panel.register();
         Log.add("Accessibility service connected.");
         Pairing.ensure(this);        // codes from before expiry existed count as made now
@@ -136,6 +137,76 @@ public class PilotService extends AccessibilityService {
                 && !getPackageName().contentEquals(pkg)) {
             String p = pkg.toString();
             if (!p.equals(fgPkg)) { fgPkg = p; main.post(syncAwakeView); panel.onForeground(p); }
+            // Recents / Overview: remember when it opens, forget it when an app comes to the front.
+            // Which installer screen is up: the uninstall confirmation is recognised by its class name, in any language.
+            if (p.endsWith(".packageinstaller")) {
+                String cn = event.getClassName() == null ? "" : event.getClassName().toString().toLowerCase(java.util.Locale.ROOT);
+                if (cn.contains("uninstall")) uninstallClass = true;
+                else if (cn.contains("install")) uninstallClass = false;
+            } else if (!p.equals("com.android.systemui") && !p.equals("android") && !p.endsWith(".permissioncontroller")) {
+                uninstallClass = false;
+            }
+            boolean sys = p.equals("com.android.systemui") || Perms.launcher(this, p);
+            if (sys && ScreenGuard.looksLikeRecents(event.getClassName())) recents = true;
+            else if (!sys && !p.equals("android")) recents = false;
+        }
+    }
+
+    /** The system package installer last announced an uninstall screen (by class name, so not language dependent). */
+    volatile boolean uninstallClass;
+
+    private volatile boolean recents;      // Android's Recents (overview) screen is probably showing
+
+    /**
+     * Is Android's Recents (overview) screen showing? It shows snapshots of other apps, so it is never read. Detected
+     * three ways: a window-state event from the system UI or the home app whose class names Recents or Overview; a
+     * flag set when press_button recents succeeds (cleared by home, back or an app coming to the front); and, while
+     * the home app or system UI is in front, a visible window title or view id for Recents/Overview. Gaps: a launcher
+     * that names none of these, and leaving Recents with a gesture the phone doesn't report (the flag then stays until
+     * press_button home/back or an app opens, so reads are refused, never wrongly allowed).
+     */
+    boolean recentsShowing() {
+        String act = front().active;
+        boolean homeOrSys = act.isEmpty() || act.equals("com.android.systemui") || Perms.launcher(this, act);
+        if (recents && homeOrSys) return true;
+        if (!homeOrSys) { recents = false; return false; }
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null) continue;
+                String p = r.getPackageName().toString();
+                if (!(p.equals("com.android.systemui") || Perms.launcher(this, p))) continue;
+                if (ScreenGuard.looksLikeRecents(w.getTitle()) || hasRecentsView(r, 0)) { recents = true; return true; }
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    private static boolean hasRecentsView(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 40 || !n.isVisibleToUser()) return false;
+        String id = n.getViewIdResourceName();
+        if (id != null && (id.endsWith("/overview_panel") || id.endsWith("/recents_view") || id.endsWith("/recents_container")
+                || id.endsWith("/overview_actions_view") || id.endsWith("/task_view"))) return true;
+        for (int i = 0; i < n.getChildCount(); i++) if (hasRecentsView(n.getChild(i), depth + 1)) return true;
+        return false;
+    }
+
+    /** The visible windows with their packages and bounds, or null when Android doesn't say (callers then fail closed). */
+    List<ScreenGuard.Win> windowSnapshot() {
+        try {
+            List<AccessibilityWindowInfo> ws = getWindows();
+            if (ws == null || ws.isEmpty()) return null;
+            List<ScreenGuard.Win> out = new ArrayList<>();
+            Rect b = new Rect();
+            for (AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo r = w.getRoot();
+                String pkg = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
+                w.getBoundsInScreen(b);
+                out.add(new ScreenGuard.Win(pkg, w.getType(), w.getLayer(), b.left, b.top, b.right, b.bottom));
+            }
+            return out;
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -306,6 +377,26 @@ public class PilotService extends AccessibilityService {
         return "";
     }
 
+    /**
+     * True while a Play Protect dialog or screen is in front: a Google Play Store or Google Play services window
+     * that mentions Play Protect. Phone Pilot never acts on or reads those (the person decides), and install_apk
+     * waits for them.
+     */
+    boolean playProtectShowing() {
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null) continue;
+                String p = r.getPackageName().toString();
+                if (!Perms.playStore(p)) continue;
+                List<AccessibilityNodeInfo> hit = new ArrayList<>();
+                find(r, 0, "play protect", "", false, hit);
+                if (!hit.isEmpty()) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     /** Who is on screen, for Permissions: the active window, and the visible app windows (top first). */
     static final class Front {
         String active = "";             // package of the active window ("" while switching)
@@ -378,7 +469,7 @@ public class PilotService extends AccessibilityService {
         int keyboardTop = -1;
         // Permissions > Notifications and quick settings off: system UI windows (heads-up banners, the shade, system
         // dialogs) are left out of the listing. Best effort: a screenshot image still shows whatever is on screen.
-        boolean hideSys = !Perms.load(this).systemUi;
+        final ScreenGuard.Policy policy = Perms.policy(this);   // windows of apps that are off are left out
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
         List<AccessibilityWindowInfo> sorted = new ArrayList<>(getWindows());
         // Draw order: higher layer is on top. List the top-most windows first.
@@ -400,7 +491,7 @@ public class PilotService extends AccessibilityService {
                 keyboardTop = wb.top;
                 continue;
             }
-            if (hideSys && pkg.equals("com.android.systemui")) continue;   // Permissions: system interface off
+            if (!ScreenGuard.windowAllowed(pkg, w.getType(), policy)) continue;   // an app that is off, or system UI while off
             if (!full && pkg.equals("com.android.systemui")) {
                 // Status and navigation bars are noise for app testing; keep the shade and system dialogs.
                 Rect wb = new Rect();
@@ -411,7 +502,7 @@ public class PilotService extends AccessibilityService {
         }
         if (roots.isEmpty()) {
             AccessibilityNodeInfo r = getRootInActiveWindow();
-            if (r != null && !(hideSys && "com.android.systemui".equals(String.valueOf(r.getPackageName())))) {
+            if (r != null && ScreenGuard.windowAllowed(String.valueOf(r.getPackageName()), AccessibilityWindowInfo.TYPE_APPLICATION, policy)) {
                 roots.add(r);
                 if (r.getPackageName() != null) activePkg = r.getPackageName().toString();
             }
@@ -568,7 +659,7 @@ public class PilotService extends AccessibilityService {
     private static String fullLine(Elem e) {
         StringBuilder sb = new StringBuilder();
         sb.append('[').append(e.num).append("] ").append(e.cls);
-        if (!e.text.isEmpty()) sb.append(" text=\"").append(clip(e.text)).append('"');
+        if (!e.text.isEmpty()) sb.append(" text=\"").append(e.password ? "••••" : clip(e.text)).append('"');
         if (!e.desc.isEmpty()) sb.append(" desc=\"").append(clip(e.desc)).append('"');
         if (!e.hint.isEmpty() && e.edit) sb.append(" hint=\"").append(clip(e.hint)).append('"');
         if (!e.resId.isEmpty()) sb.append(" id=").append(e.resId);
@@ -714,17 +805,18 @@ public class PilotService extends AccessibilityService {
             }
         });
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
-        boolean hideSys = !Perms.load(this).systemUi;     // no tapping or waiting on notifications when it is off
+        ScreenGuard.Policy policy = Perms.policy(this);   // no matching, tapping or waiting on windows of apps that are off
         for (AccessibilityWindowInfo w : sorted) {
             if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             AccessibilityNodeInfo r = w.getRoot();
             if (r == null) continue;
-            if (hideSys && r.getPackageName() != null && r.getPackageName().toString().equals("com.android.systemui")) continue;
+            if (!ScreenGuard.windowAllowed(r.getPackageName() == null ? "" : r.getPackageName().toString(), w.getType(), policy)) continue;
             roots.add(r);
         }
         if (roots.isEmpty()) {
             AccessibilityNodeInfo r = getRootInActiveWindow();
-            if (r != null && !(hideSys && "com.android.systemui".equals(String.valueOf(r.getPackageName())))) roots.add(r);
+            if (r != null && ScreenGuard.windowAllowed(String.valueOf(r.getPackageName()), AccessibilityWindowInfo.TYPE_APPLICATION, policy))
+                roots.add(r);
         }
         for (AccessibilityNodeInfo r : roots) find(r, 0, want, rid, exact, found);
         return found;
@@ -739,7 +831,9 @@ public class PilotService extends AccessibilityService {
             ok = id != null && (id.equals(rid) || id.endsWith("/" + rid));
         }
         if (ok && !want.isEmpty()) {
-            ok = matches(n.getText(), want, exact) || matches(n.getContentDescription(), want, exact)
+            // A password field's own text is never matched (that would let wait_for / tap_text guess it): only its
+            // label (description or hint) can be.
+            ok = (!n.isPassword() && matches(n.getText(), want, exact)) || matches(n.getContentDescription(), want, exact)
                     || (n.isEditable() && matches(n.getHintText(), want, exact));
         }
         if (ok) found.add(n);
@@ -811,7 +905,24 @@ public class PilotService extends AccessibilityService {
     }
 
     public String tap(int x, int y) {
+        String covered = coveredAt(x, y, "tapped");
+        if (covered != null) return covered;
         return gesture(x, y, x, y, 60) ? "Tapped (" + x + "," + y + ")." : "Tap failed.";
+    }
+
+    /**
+     * Why a finger tap at (x, y) would land on a window of an app that is off, or null. Covers the taps that don't go
+     * through Perms' coordinate check: tap_id on a screenshot grid cell, clickNode's fallback tap at a node's centre, and
+     * each swipe of scroll / scroll_to (whose start point is only known when it is made).
+     */
+    private String coveredAt(int x, int y, String what) {
+        List<ScreenGuard.Win> wins = windowSnapshot();
+        if (wins == null) return null;
+        String pkg = ScreenGuard.blockedAt(wins, Perms.policy(this), x, y);
+        if (pkg == null) return null;
+        Log.add("Refused a touch at (" + x + "," + y + "): covered by " + pkg + ".");
+        return "Not " + what + ": (" + x + "," + y + ") is covered by a window of " + pkg + ", which is not enabled for Phone "
+                + "Pilot (a floating bubble, overlay or pop-up). Nothing was done. Ask the user to close it.";
     }
 
     public String longPress(int x, int y, int ms) {
@@ -827,16 +938,36 @@ public class PilotService extends AccessibilityService {
      * that starts on a key types it).
      */
     public String scroll(String direction) {
-        Rect a = scrollArea();
+        int[] g = scrollGesture(direction, scrollArea());
+        if (g == null) return "direction must be up, down, left or right";
+        String covered = coveredAt(g[0], g[1], "scrolled");
+        if (covered != null) return covered;
+        return swipe(g[0], g[1], g[2], g[3], g[4]);
+    }
+
+    /** {x1, y1, x2, y2, ms} of the swipe scroll(direction) makes in this area, or null for a bad direction. */
+    private static int[] scrollGesture(String direction, Rect a) {
         int w = a.width(), h = a.height();
         int cx = a.centerX(), cy = a.centerY();
         switch (direction.toLowerCase(Locale.US)) {
-            case "down":  return swipe(cx, a.top + (int) (h * 0.80), cx, a.top + (int) (h * 0.25), 350);  // reveal content below
-            case "up":    return swipe(cx, a.top + (int) (h * 0.25), cx, a.top + (int) (h * 0.80), 350);
-            case "left":  return swipe(a.left + (int) (w * 0.20), cy, a.left + (int) (w * 0.80), cy, 300);
-            case "right": return swipe(a.left + (int) (w * 0.80), cy, a.left + (int) (w * 0.20), cy, 300);
-            default: return "direction must be up, down, left or right";
+            case "down":  return new int[]{cx, a.top + (int) (h * 0.80), cx, a.top + (int) (h * 0.25), 350};  // reveal content below
+            case "up":    return new int[]{cx, a.top + (int) (h * 0.25), cx, a.top + (int) (h * 0.80), 350};
+            case "left":  return new int[]{a.left + (int) (w * 0.20), cy, a.left + (int) (w * 0.80), cy, 300};
+            case "right": return new int[]{a.left + (int) (w * 0.80), cy, a.left + (int) (w * 0.20), cy, 300};
+            default: return null;
         }
+    }
+
+    /** {start x, start y} of the swipe scroll(direction) would make right now, or null for a bad direction (guards). */
+    int[] scrollStart(String direction) {
+        int[] g = scrollGesture(direction, scrollArea());
+        return g == null ? null : new int[]{g[0], g[1]};
+    }
+
+    /** {start y, end y} of the swipe scroll(direction) would make right now, or null for a bad direction (guards). */
+    int[] scrollEnds(String direction) {
+        int[] g = scrollGesture(direction, scrollArea());
+        return g == null ? null : new int[]{g[1], g[3]};
     }
 
     private Rect scrollArea() {
@@ -999,6 +1130,16 @@ public class PilotService extends AccessibilityService {
             return Outcome.fail("This is a password or PIN field. Phone Pilot never types into those: ask the person "
                     + "to type it themselves (ask_user), then carry on. Nothing was typed.");
         }
+        // The focused field may be in a window of an app that is off (a chat bubble's reply box): Perms judges such
+        // overlays by the app behind them, so check the field's own window here, like reads and taps do.
+        AccessibilityWindowInfo tw = target.getWindow();
+        String tp = target.getPackageName() == null ? "" : target.getPackageName().toString();
+        if (!ScreenGuard.windowAllowed(tp, tw == null ? AccessibilityWindowInfo.TYPE_APPLICATION : tw.getType(), Perms.policy(this))) {
+            Log.add("Refused to type into a field of " + (tp.isEmpty() ? "an unknown window" : tp) + ".");
+            return Outcome.fail("The text field is in a window of " + (tp.isEmpty() ? "an unknown app" : tp) + ", which is "
+                    + "not enabled for Phone Pilot (a floating bubble, overlay or pop-up). Nothing was typed. Tap a field "
+                    + "in the app you are testing first, or ask the user to close that window.");
+        }
         if (!target.isFocused()) target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         String value = text;
         if (append && target.getText() != null && !target.isShowingHintText()) value = target.getText() + text;
@@ -1026,7 +1167,12 @@ public class PilotService extends AccessibilityService {
             case "lock_screen": action = GLOBAL_ACTION_LOCK_SCREEN; break;
             default: return "Unknown button. Use back, home, recents, notifications, quick_settings or lock_screen.";
         }
-        return performGlobalAction(action) ? "Pressed " + button + "." : "Could not press " + button + ".";
+        boolean did = performGlobalAction(action);
+        if (did) {
+            if (action == GLOBAL_ACTION_RECENTS) recents = true;
+            else if (action == GLOBAL_ACTION_HOME || action == GLOBAL_ACTION_BACK) recents = false;
+        }
+        return did ? "Pressed " + button + "." : "Could not press " + button + ".";
     }
 
     // ------------------------------------------------------------------ apps
@@ -1118,7 +1264,7 @@ public class PilotService extends AccessibilityService {
                 @Override public void onSuccess(ScreenshotResult r) {
                     HardwareBuffer hb = r.getHardwareBuffer();
                     Bitmap hw = Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
-                    if (hw != null) bmp.set(hw.copy(Bitmap.Config.ARGB_8888, false));
+                    if (hw != null) bmp.set(hw.copy(Bitmap.Config.ARGB_8888, true));
                     hb.close();
                     done.countDown();
                 }
@@ -1134,6 +1280,8 @@ public class PilotService extends AccessibilityService {
         }
         Bitmap b = bmp.get();
         if (b == null) { shot.error = err.get() == null ? "screenshot timed out" : err.get(); return shot; }
+        String privacy = maskPrivate(b);
+        if (privacy != null) { shot.error = privacy; return shot; }
         shot.screenWidth = b.getWidth();
         shot.screenHeight = b.getHeight();
         float scale = Math.min(1f, (float) maxSide / Math.max(b.getWidth(), b.getHeight()));
@@ -1150,6 +1298,42 @@ public class PilotService extends AccessibilityService {
         shot.width = scaled.getWidth();
         shot.height = scaled.getHeight();
         return shot;
+    }
+
+    /**
+     * Paints black, before the picture is scaled or encoded: windows of apps that are off (chat heads, floating
+     * video, heads-up banners and the status bar while Notifications and quick settings is off, choosers) and every
+     * password field. Returns an error text, and the screenshot must not be sent, when the window list is missing.
+     */
+    private String maskPrivate(Bitmap b) {
+        List<ScreenGuard.Win> wins = windowSnapshot();
+        if (wins == null)
+            return "couldn't tell which windows are on screen, so no screenshot was taken (it might show an app that is off). "
+                    + "Try again in a moment, or use get_screen.";
+        List<int[]> rects = ScreenGuard.hiddenRects(wins, Perms.policy(this));
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) addPasswordRects(w.getRoot(), 0, rects);
+        } catch (Exception e) {
+            return "couldn't check the screen for password fields, so no screenshot was taken. Try again.";
+        }
+        DisplayMetrics dm = realMetrics();
+        float fx = (float) b.getWidth() / Math.max(1, dm.widthPixels), fy = (float) b.getHeight() / Math.max(1, dm.heightPixels);
+        Canvas c = new Canvas(b);
+        Paint black = new Paint();
+        black.setColor(Color.BLACK);
+        black.setStyle(Paint.Style.FILL);
+        for (int[] r : rects) c.drawRect(r[0] * fx, r[1] * fy, r[2] * fx, r[3] * fy, black);
+        return null;
+    }
+
+    private static void addPasswordRects(AccessibilityNodeInfo n, int depth, List<int[]> out) {
+        if (n == null || depth > 60 || !n.isVisibleToUser()) return;
+        if (n.isPassword()) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            out.add(new int[] { r.left, r.top, r.right, r.bottom });
+        }
+        for (int i = 0; i < n.getChildCount(); i++) addPasswordRects(n.getChild(i), depth + 1, out);
     }
 
     private static final int[] BOX_COLORS = {

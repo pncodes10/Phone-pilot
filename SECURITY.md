@@ -23,10 +23,11 @@ What to expect:
 
 ## In scope
 
-- **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge, relay mode, pairing and its expiry,
+- **Android app** (`android-app/`): the accessibility service, the Wi-Fi bridge (signed requests, replay protection, source-address limits), relay mode, pairing and its expiry,
   Permissions (apps, actions, installing, websites, notifications, always-blocked areas, biometric confirmation), app guard,
   the in-app updater, saved scripts.
 - **Relay** (`relay-worker/`): the Cloudflare Worker that forwards encrypted messages between the agent and the phone.
+- **Build and release** (`.github/workflows/`): actions are pinned to commit SHAs (checked in CI); ordinary builds are signed with a separate non-release key and a read-only token; the release key lives in a protected `release` GitHub Environment used only by the manual release job on main.
 - **MCP server and CLI** (`phone_app_mcp.py`, `phonectl.py`): pairing, encryption, tool handling, test scripts.
 - **Plugin and skill** (`.claude-plugin/`, `skills/`): anything that could make the agent act outside what the user
   asked, such as instructions that bypass the safety limits.

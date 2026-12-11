@@ -144,7 +144,7 @@ public final class AgentRunner {
                     String name = block.getString("name");
                     JSONObject input = block.optJSONObject("input");
                     if (input == null) input = new JSONObject();
-                    Log.add("Step " + step + ": " + name + " " + input);
+                    Log.add("Step " + step + ": " + name + " " + Log.keys(input));
                     svc.showOverlay("On-phone agent, step " + step);
                     // Paused from the status strip: wait here (no tunnel limits on the phone itself).
                     while (svc.panel.paused() && !stopRequested) svc.panel.awaitResume(1000);

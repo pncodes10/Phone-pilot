@@ -65,6 +65,11 @@ final class Perms {
             INSTALL_OFF = "Installing apps is turned off: ", SITE_NOT_ALLOWED = "Website not allowed: ",
             CHANGING = "Settings are being changed: ", SYSUI_OFF = "System interface turned off: ",
             ALWAYS = "Always blocked: ";
+    /** Google Play Store and Google Play services: where Play Protect's dialogs live. Never offered on the Allow card. */
+    static boolean playStore(String pkg) {
+        return "com.android.vending".equals(pkg) || "com.google.android.gms".equals(pkg);
+    }
+
     private static final String TAIL = " Tell the user in plain words what was blocked and wait for them; don't try "
             + "to get around it.";
 
@@ -148,6 +153,10 @@ final class Perms {
                 .putStringSet(PREF_ACTIONS_OFF, new TreeSet<>(s.actionsOff))
                 .putStringSet(PREF_SITES, new TreeSet<>(s.sites))
                 .putBoolean(PREF_INSTALL, s.install).putBoolean(PREF_SYSUI, s.systemUi).putBoolean(PREF_HOME, s.home).apply();
+        if (!s.install) {                               // turning installing off ends an install that is running
+            PilotService svc = PilotService.get();
+            if (svc != null) svc.installer.cancel("Installing apps was turned off in Permissions.");
+        }
         Log.add("Permissions saved: " + s.apps.size() + " app(s), " + s.sites.size() + " website(s), installing apps "
                 + (s.install ? "on" : "off") + ", notifications and quick settings " + (s.systemUi ? "on" : "off")
                 + ", home screen " + (s.home ? "on" : "off")
@@ -385,6 +394,15 @@ final class Perms {
             if (!st.systemUi) return sysUiOff(surface + " is showing");
             return null;
         }
+        if (svc.playProtectShowing())
+            return new Refusal(ALWAYS + "Google Play Protect is showing a dialog or screen. Phone Pilot never reads or "
+                    + "acts on Play Protect, so nothing was " + (act ? "done" : "read") + ". Ask the user to deal with it "
+                    + "themselves on the phone (ask_user), then try again." + TAIL, "Play Protect is showing", null);
+        if (!act && svc.recentsShowing())
+            return new Refusal(ALWAYS + "Android's Recents (overview) screen is showing. It shows snapshots of other apps, "
+                    + "so Phone Pilot never reads it, even with Home screen on. Nothing was read. Press home or back "
+                    + "(press_button) or open an enabled app with launch_app, then try again." + TAIL,
+                    "Recents can't be read", null);
         PilotService.Front f = svc.front();
         List<String> pkgs = new ArrayList<>();
         if (!f.active.isEmpty() && !neutral(f.active, f.activeType)) pkgs.add(f.active);
@@ -401,6 +419,13 @@ final class Perms {
                     return new Refusal(ALWAYS + "the dialog in front is Android's uninstall confirmation, and Phone Pilot "
                             + "never uninstalls apps. Nothing was done. If an app should be uninstalled, ask the user to "
                             + "do it themselves." + TAIL, "uninstalling is always blocked", null);
+                String waiting = svc.installer.awaitingPerson();
+                if (act && waiting != null && p.endsWith(".packageinstaller"))
+                    return new Refusal(ALWAYS + "install_apk is waiting for the person to approve " + waiting + ": it is a new "
+                            + "app and its package name wasn't declared (package=), so only the person may tap Install. "
+                            + "Nothing was done. Ask the user (ask_user) to check the app and tap Install themselves (next time, "
+                            + "pass package=" + waiting + " if you know that is the app you mean to install)." + TAIL,
+                            "the person must approve this install", null);
                 if (st.install) continue;
                 return new Refusal(INSTALL_OFF + "the install or permission dialog in front (" + AllowedLabel.of(svc, p)
                         + ") can only be used by Phone Pilot when Installing apps is on. Nothing was done. Ask the user to "
@@ -408,7 +433,14 @@ final class Perms {
                         + "try again." + TAIL, "installing apps is off", null);
             }
             if (launcher(svc, p)) {
-                if (!act) continue;
+                if (!act) {
+                    if (st.home) continue;
+                    return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can't be read "
+                            + "while Home screen is off in Phone Pilot's permissions: its widgets and folders can show "
+                            + "content from apps that are off. Nothing was read. Open an enabled app with launch_app, or "
+                            + "ask the user to turn on Phone Pilot > Permissions > Home screen." + TAIL,
+                            "home screen can't be read", null);
+                }
                 if (st.home && HOME_OK.contains(name)) {
                     Refusal top = homeTopZone(svc, name, in);
                     if (top != null) return top;
@@ -419,8 +451,8 @@ final class Perms {
                             + "only drags, swipes and scrolls (Permissions > Home screen). Taps, long presses and typing "
                             + "stay refused because a tap would open an app that may be off. Nothing was done. Open an "
                             + "enabled app with launch_app instead." + TAIL, "home screen: drag and swipe only", null);
-                return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can be read but not "
-                        + "acted on while Home screen is off in Phone Pilot's permissions. Nothing was done. To let the "
+                return new Refusal(NOT_ALLOWED_APP + "the home screen (" + AllowedLabel.of(svc, p) + ") can't be acted on "
+                        + "while Home screen is off in Phone Pilot's permissions. Nothing was done. To let the "
                         + "agent rearrange icons (drag, swipe and scroll only; taps stay refused), ask the user to turn on "
                         + "Phone Pilot > Permissions > Home screen (from app 0.25). Otherwise open an enabled app with "
                         + "launch_app instead." + TAIL, "home screen is read-only", null);
@@ -431,20 +463,57 @@ final class Perms {
                 if (r != null) return r;
             }
         }
-        return null;
+        return act ? coveredStart(svc, name, in) : null;
+    }
+
+    /** A tap, long press, swipe, drag or scroll that starts on a window of an app that is off (a chat head, a floating video). */
+    private static Refusal coveredStart(PilotService svc, String name, JSONObject in) {
+        int x, y;
+        if (name.equals("tap") || name.equals("long_press")) { x = in.optInt("x", -1); y = in.optInt("y", -1); }
+        else if (name.equals("swipe") || name.equals("drag")) { x = in.optInt("x1", -1); y = in.optInt("y1", -1); }
+        else if (name.equals("scroll") || name.equals("scroll_to")) {       // where the swipe it makes would start
+            int[] st = svc.scrollStart(in.optString("direction", name.equals("scroll_to") ? "down" : ""));
+            if (st == null) return null;
+            x = st[0]; y = st[1];
+        }
+        else return null;
+        if (x < 0 || y < 0) return null;
+        List<ScreenGuard.Win> wins = svc.windowSnapshot();
+        if (wins == null) return null;
+        String pkg = ScreenGuard.blockedAt(wins, policy(svc), x, y);
+        if (pkg == null) return null;
+        return new Refusal(NOT_ALLOWED_APP + "the spot (" + x + "," + y + ") is covered by a window of " + pkg
+                + ", which is not enabled for Phone Pilot (a floating bubble, overlay or pop-up). Nothing was done. Ask "
+                + "the user to close it or to turn that app on in Phone Pilot > Permissions > Apps, then try again." + TAIL,
+                "that spot is covered by an app that is off", null);
     }
 
     /** What Phone Pilot may do on the home screen when Permissions > Home screen is on. Never taps. */
     private static final Set<String> HOME_OK = new HashSet<>(Arrays.asList("drag", "swipe", "scroll", "scroll_to"));
 
-    /** A drag that starts or ends in the top 12% of the screen is where launchers put Remove / Uninstall. */
+    /**
+     * On the home screen a drag, swipe or scroll may not start or end in the top 12% of the screen (where launchers
+     * show Remove and Uninstall), and a swipe held longer than the long-press time would pick an icon up and drag it,
+     * so it must be a drag (which has this guard).
+     */
     private static Refusal homeTopZone(PilotService svc, String name, JSONObject in) {
-        if (!name.equals("drag")) return null;
         int limit = (int) (svc.realMetrics().heightPixels * 0.12f);
-        if (in.optInt("y1", limit) < limit || in.optInt("y2", limit) < limit)
-            return new Refusal(ALWAYS + "on the home screen a drag may not start or end in the top 12% of the screen, "
-                    + "where launchers show Remove and Uninstall. Nothing was done. Drop the icon lower down." + TAIL,
-                    "home screen: no drops at the top", null);
+        int y1 = Integer.MAX_VALUE, y2 = Integer.MAX_VALUE;
+        if (name.equals("drag") || name.equals("swipe")) {
+            y1 = in.optInt("y1", limit);
+            y2 = in.optInt("y2", limit);
+        } else if (name.equals("scroll") || name.equals("scroll_to")) {
+            int[] ys = svc.scrollEnds(in.optString("direction", name.equals("scroll_to") ? "down" : ""));
+            if (ys != null) { y1 = ys[0]; y2 = ys[1]; }
+        } else return null;
+        if (y1 < limit || y2 < limit)
+            return new Refusal(ALWAYS + "on the home screen a " + name + " may not start or end in the top 12% of the "
+                    + "screen, where launchers show Remove and Uninstall. Nothing was done. Keep it lower down." + TAIL,
+                    "home screen: no gestures at the top", null);
+        if (name.equals("swipe") && in.optInt("duration_ms", 300) > android.view.ViewConfiguration.getLongPressTimeout())
+            return new Refusal(ALWAYS + "on the home screen a swipe longer than " + android.view.ViewConfiguration.getLongPressTimeout()
+                    + " ms would pick an icon up and drag it. Nothing was done. Use drag to move an icon (it keeps clear "
+                    + "of the top of the screen), or a shorter swipe." + TAIL, "home screen: use drag for slow swipes", null);
         return null;
     }
 
@@ -466,8 +535,31 @@ final class Perms {
         }
     }
 
+    /**
+     * Which windows may be read, tapped and shown in screenshots right now (see ScreenGuard): apps switched on, the
+     * system UI when Notifications and quick settings is on, Android's install and permission dialogs when
+     * Installing apps is on, and the home screen (reading it is gated separately). Never Phone Pilot's own windows.
+     */
+    static ScreenGuard.Policy policy(final PilotService svc) {
+        final Settings st = load(svc);
+        final Map<String, Boolean> seen = new HashMap<>();
+        return new ScreenGuard.Policy() {
+            @Override public boolean allowed(String pkg) {
+                Boolean b = seen.get(pkg);
+                if (b == null) {
+                    b = pkg.equals("com.android.systemui") ? st.systemUi
+                            : pkg.equals(svc.getPackageName()) ? Boolean.FALSE
+                            : st.apps.contains(pkg) || (st.install && systemDialog(svc, pkg)) || launcher(svc, pkg);
+                    seen.put(pkg, b);
+                }
+                return b;
+            }
+            @Override public boolean own(String pkg) { return svc.getPackageName().equals(pkg); }
+        };
+    }
+
     /** The phone's home screen app(s). */
-    private static boolean launcher(PilotService svc, String pkg) {
+    static boolean launcher(PilotService svc, String pkg) {
         PackageManager pm = svc.getPackageManager();
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         ResolveInfo d = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
@@ -518,10 +610,14 @@ final class Perms {
     }
 
     /**
-     * Best effort: the package installer also shows the uninstall confirmation. It is recognised by an "uninstall"
-     * word (English) or an id with "uninstall" in it on screen.
+     * Best effort: the package installer also shows the uninstall confirmation. Recognised, in order, by the window
+     * class the installer announced (UninstallerActivity, UninstallAlertDialogFragment: any language), by the
+     * installer being in front while no install_apk job of ours is running (so it isn't ours to use), and by an
+     * "uninstall" word (English) or an id with "uninstall" in it on screen.
      */
     private static boolean uninstallDialog(PilotService svc, String pkg) {
+        if (svc.uninstallClass) return true;
+        if (pkg.endsWith(".packageinstaller") && !svc.installer.running()) return true;
         try {
             for (AccessibilityWindowInfo w : svc.getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot();
@@ -774,10 +870,11 @@ final class Perms {
 
     private static Refusal appOff(PilotService svc, String pkg, String what) {
         String plain = AllowedLabel.plain(svc, pkg);
+        boolean card = !playStore(pkg);       // no one-tap Allow for the Play Store or Play services (Play Protect)
         return new Refusal(NOT_ALLOWED_APP + what + " is not enabled for Phone Pilot. Nothing was done. Ask the user to "
-                + "turn on " + plain + " (" + pkg + ") in Phone Pilot > Permissions > Apps (or tap Allow on the \"Let "
-                + "the agent control " + plain + "?\" card now on the phone), then try again." + TAIL,
-                plain + " is not enabled", pkg);
+                + "turn on " + plain + " (" + pkg + ") in Phone Pilot > Permissions > Apps"
+                + (card ? " (or tap Allow on the \"Let the agent control " + plain + "?\" card now on the phone)" : "")
+                + ", then try again." + TAIL, plain + " is not enabled", card ? pkg : null);
     }
 
     private static Refusal siteOff(String url, String host) {

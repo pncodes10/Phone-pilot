@@ -24,7 +24,7 @@ Phone Pilot is an Accessibility Service app on the user's Android phone. You sen
 
 ## Connect
 
-If you don't have a pairing code yet, tell the user, as a short numbered list: (1) on the phone, open Phone Pilot, tap **Start relay mode**, then **Share pairing code** and send it here (it starts with `phonepilot:cf:https://`); (2) in Phone Pilot, open **Permissions**, turn on the app(s) to test (every app starts off), add any websites I should open, turn on **Installing apps** if I should install builds, and tap **Save**; (3) follow this chat from another device and leave the phone unlocked and untouched while you work; when the phone rings with a "Agent needs you" card, do what it says and tap **Done**. Then wait for the code.
+If you don't have a pairing code yet, tell the user, as a short numbered list: (1) on the phone, open Phone Pilot, tap **Start relay mode**, then **Share pairing code** and send it here (it starts with `phonepilot:cf:https://`); (2) in Phone Pilot, open **Permissions**, turn on the app(s) to test (every app starts off), add any websites I should open, turn on **Installing apps** if I should install builds, and tap **Save**; (3) keep the phone where you can see it while I work, and press **Stop** on its status strip if anything looks wrong; when the phone rings with an "Agent needs you" card, do what it says and tap **Done**. Pasting the pairing code into a cloud chat stores it in that chat's history, so tap **New code** or **Forget this computer** in Phone Pilot when you are done. Then wait for the code.
 
 **Tools.** This skill doesn't include the phone's tools. They come from the full **`phone-pilot` plugin** by the same publisher, which provides the MCP tools (`get_screen`, `tap_text`, `batch`, `set_pairing`, ...) and the `phonectl` command line with the same names and arguments. If you have the MCP tools, call them; the examples below use `phonectl`. If you have neither, tell the user the Phone Pilot plugin isn't set up and point them to the project page above; don't install anything yourself.
 
@@ -73,7 +73,7 @@ A batch stops at the first failing step and says which (`3. tap_text: FAILED: ..
 | `screenshot` | Saves a jpg in the temp folder and prints its path; Read it |
 | `ask_user "..." wait=80` | Ring the person and wait for Done |
 | `status "Task"` / `status ""` | Task line on the phone; clear it at the end |
-| `install_apk app-debug.apk` (or a URL) | Install a build |
+| `install_apk app-debug.apk package=com.example.app` (or an https URL) | Install a build; always pass `package=` (the app id) so Phone Pilot may tap Install on a new app |
 | `run_script NAME` / `list_scripts` / `--save-as NAME` | Saved scripts on the phone |
 
 `observe=false` on a step skips returning the screen. If a command answers `Paused by the user on the phone`, wait 30 s and send it again.

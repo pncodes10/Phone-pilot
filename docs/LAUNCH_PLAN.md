@@ -9,7 +9,7 @@ Branch: `claude/phone-pilot-improvements-jng0lr` (fast-forward to `main` only wh
 
 Standing rules (apply to every step):
 - Never write the pairing code, tunnel address token or relay key into any file, commit, issue or memory.
-- Keystore stays out of the repo; releases are signed by CI (`.github/workflows/build-apk.yml`) from repo secrets.
+- Keystore stays out of the repo; releases are signed by CI (`.github/workflows/build-apk.yml`, `release` job) with keys from the protected `release` GitHub Environment (required reviewers, main only); ordinary builds are signed with a separate debug key.
 - Don't imply Anthropic endorsement anywhere ("official", "by Anthropic", "Claude's phone app" etc.).
 - Skill text stays about using the app plus tips; no app-specific (e.g. Netflix) instructions.
 - Local Java check: `javac -source 8 -target 8 -nowarn -cp <android-all.jar> -d <out> dev/phonepilot/*.java`

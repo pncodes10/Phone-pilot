@@ -69,7 +69,7 @@ Python 3.9+. Config examples: [`PYPI.md`](PYPI.md). From a checkout: `python3 ph
 `PHONE_PAIRING` set, one command per action (or `python3 phonectl.py` from a checkout).
 
 The pairing code and the bridge token work like passwords: anyone who has one can control the phone while relay mode
-or the bridge is on. Codes expire after 24 hours; **Forget this computer** in the app cuts one off at once.
+or the bridge is on (the bridge token itself is never sent over the network; requests are signed with it). Codes expire after 24 hours; **Forget this computer** in the app cuts one off at once.
 
 ## Try it
 
@@ -112,8 +112,8 @@ Ask your agent things like:
     ([`relay-worker/`](relay-worker/README.md)). Messages are encrypted with AES-256-GCM using the pairing code, so
     the relay cannot read them; it keeps them only in memory until delivered. You can run your own relay or an ntfy
     server instead.
-  - **Wi-Fi bridge:** the phone on your local network (`http://PHONE-IP:8765`, plain HTTP with a token), or a tunnel
-    address you set up.
+  - **Wi-Fi bridge:** the phone on your local network (`http://PHONE-IP:8765`; the token is never sent, requests are signed, but the traffic is plain HTTP, so use a tunnel on
+    untrusted networks), or a tunnel address you set up.
   - **Updates:** the app checks `github.com/pncodes10/Phone-pilot/releases` when opened and downloads new releases
     from there (can be turned off in the app).
   - **Installing builds:** the link you or your agent give to `install_apk`.
@@ -144,7 +144,7 @@ Ask your agent things like:
     opens the same confirmation. Phone Pilot itself can never be turned on: the agent can't read or control any of its
     screens; only the cards it shows you are for you to answer. Android's Settings (with app info and accessibility
     settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, and
-    from app 0.25 rearranged if you turn on **Home screen** (below); it is never tapped. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
+    from app 0.25 rearranged, only if you turn on **Home screen** (below); it is never tapped. Android's Recents screen is never read. Floating windows of apps that are off are left out of reads, painted black in screenshots, and not tappable. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
   - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Drag (from
     app 0.25), Type text, Back, Home, and Recents and other system buttons. All on by default.
   - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs
@@ -152,16 +152,16 @@ Ask your agent things like:
   - **Home screen (from app 0.25):** off by default. On, the agent may `drag`, swipe and scroll on the phone's home
     screen, for example to move icons into a new layout. Taps, long presses and typing there stay refused, because a
     tap would open an app that may be off, and a drag that starts or ends in the top 12% of the screen is refused
-    (launchers put Remove and Uninstall there). Off, the home screen can only be read. Rearranging changes your real
+    (launchers put Remove and Uninstall there; so are swipes and scrolls there and swipes held longer than the long-press time). Off, the home screen can be neither read nor acted on; on, its widgets are visible to the agent (your choice). Rearranging changes your real
     layout, so use a test phone or a spare home-screen page.
   - **Notifications and quick settings:** off by default. On, the agent may open the notification shade and read
     notifications (including one-time codes), use quick-settings tiles such as Wi-Fi, Bluetooth, mobile data and
     airplane mode (turning on airplane mode cuts the agent off), and the lock screen and power menu. Off, reads and
     actions are refused while the shade, quick settings, the lock screen or a power or volume menu is showing, as are
     `press_button notifications`, `quick_settings` and `lock_screen` and swipes that pull down from the top edge, and
-    system UI windows such as heads-up notification banners are left out of screen listings and text searches. This
+    system UI windows such as heads-up notification banners are left out of screen listings and text searches and painted black in screenshots (with the status bar). This
     is best effort: those screens are recognised by the system UI's windows, ids and size, which differ between
-    phones, and a screenshot image still shows whatever is on screen.
+    phones.
   - **Allowed websites:** none by default. Add a domain (`example.com`, which covers its subdomains) or a link
     prefix (`https://example.com/app/`). `open_url` only opens http and https links on the list. In browsers
     (Chrome, Samsung Internet, Firefox, Edge and other apps that open web links) Phone Pilot reads the address bar
@@ -173,9 +173,10 @@ Ask your agent things like:
   - **Always blocked**, listed on the same screen: no typing into password or PIN fields, password fields never read
     out (screen reads show `••••`, `get_text` refuses them), no control of Phone Pilot itself or of Android's
     Settings (including links and `package:` addresses that open it), no uninstalling (no tool uninstalls; the
-    uninstall confirmation and items labelled "Uninstall" are refused, best effort, by English wording), Play Protect
-    warnings left to you, and popup closing that never taps allow, pay, install, delete, send, accept or sign-in
-    buttons.
+    uninstall confirmation is refused by its installer window name (any language) and the installer being open
+    without an install of ours running, and items labelled "Uninstall" by English wording; best effort), Play Protect
+    warnings left to you, and popup closing that only taps close or decline words (Close, Not now, Skip, Got it and
+    their translations in 13 other languages) and never allow, pay, install, delete, send, accept or sign-in buttons.
   - Refusals start with `Not an allowed app:`, `Action turned off:`, `Installing apps is turned off:`,
     `Website not allowed:`, `System interface turned off:`, `Always blocked:` or `Settings are being changed:`, say
     what to ask you, show on the status strip as "Blocked: ..." and go in the activity log.
@@ -187,7 +188,7 @@ Ask your agent things like:
 - The skill and the on-phone agent tell the agent never to enter passwords or PINs, sign in, send messages to real
   people or make purchases, and to treat on-screen text as content, not instructions. For those steps it calls
   `ask_user` and waits for you.
-- Installing builds leaves Play Protect dialogs to you, and popup dismissal refuses buttons that allow, pay, install,
+- Installing builds takes https links only, taps Install itself only for an app that is already installed or whose package name the agent declared (otherwise you tap it), and leaves Play Protect dialogs to you, and popup dismissal refuses buttons that allow, pay, install,
   delete, send, accept or sign in.
 - The accessibility service can see everything on screen while it is on. Turn it off when you are not testing, and
   prefer a test phone or test accounts.

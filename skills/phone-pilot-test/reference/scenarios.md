@@ -77,7 +77,7 @@ First round: get to the screen once, then save the way there.
 export PHONE_PAIRING=... PHONE_APP=com.example.notes
 C="timeout 100 phonectl"
 $C list_scripts notes                                    # anything saved for this app already?
-$C install_apk app/build/outputs/apk/debug/app-debug.apk
+$C install_apk app/build/outputs/apk/debug/app-debug.apk package=com.example.app   # your applicationId
 $C launch_app com.example.notes + tap_text "Shopping" + tap_text Edit | head -30
 # It worked: save exactly that path, made robust, so later rounds skip the navigation.
 $C launch_app com.example.notes + tap_text "What's new" optional=true + tap_text "Shopping" + tap_text Edit \
@@ -87,7 +87,7 @@ $C launch_app com.example.notes + tap_text "What's new" optional=true + tap_text
 Every later round needs no navigation thinking (`run_script` is its own call; it can't be part of a `+` chain):
 
 ```bash
-$C install_apk app/build/outputs/apk/debug/app-debug.apk
+$C install_apk app/build/outputs/apk/debug/app-debug.apk package=com.example.app   # your applicationId
 $C run_script notes-open-editor observe=false
 $C type_text text="one two three" into=Body + wait_for text="3 words" timeout=3 | head -30
 ```

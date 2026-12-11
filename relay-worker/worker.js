@@ -12,7 +12,7 @@
 // it is busy only while the phone is polling, so it costs about as much as the time relay mode is switched on.
 //
 // One deployment serves every Phone Pilot user (rooms are separate and everything is encrypted), so each room is
-// rate-limited: a busy test or a misbehaving client gets 429 "relay busy" instead of using up the shared daily quota.
+// rate-limited (and each client address, when the RATE_LIMITER binding is set): a busy test or a misbehaving client gets 429 "relay busy" instead of using up the shared daily quota.
 
 const ID = /^pp[0-9a-f]{30}$/;
 const POLL_MS = 20000;
@@ -20,10 +20,28 @@ const PHONE_SEEN_MS = 45000;      // a phone that polled within this long counts
 const MAX_BODY = 8 * 1024 * 1024;
 const LIMITS = { ctl: 120, poll: 240, reply: 240 };   // per room, per minute (a test run is about 60 commands a minute)
 
+let warnedNoLimiter = false;
+
 export default {
   async fetch(req, env) {
     const [, op, id] = new URL(req.url).pathname.split("/");
     if (!["poll", "reply", "ctl", "status"].includes(op) || !ID.test(id || "")) return text("Phone Pilot relay", 404);
+    if (req.method === "POST") {      // size is known from the header before anything is read or a room is touched
+      const len = req.headers.get("content-length");
+      if (len === null || !/^\d+$/.test(len)) return text("send Content-Length", 411);
+      if (Number(len) > MAX_BODY) return text("too large", 413);
+    }
+    // Per client address, before a room (Durable Object) is created or woken: the per-room limits below can't stop
+    // someone who makes up new room ids. Needs the RATE_LIMITER binding (wrangler.toml); without it this is skipped.
+    if (env.RATE_LIMITER) {
+      try {
+        const { success } = await env.RATE_LIMITER.limit({ key: req.headers.get("cf-connecting-ip") || "unknown" });
+        if (!success) return text("relay busy: too many requests from this address, wait a minute", 429, { "retry-after": "30" });
+      } catch (e) { console.warn("rate limiter failed, request allowed: " + e); }
+    } else if (!warnedNoLimiter) {
+      warnedNoLimiter = true;
+      console.warn("RATE_LIMITER binding is not configured: per-address limits are off (see wrangler.toml).");
+    }
     return env.RELAY.get(env.RELAY.idFromName(id)).fetch(req);
   },
 };
@@ -91,7 +109,8 @@ export class Relay {
 
   async ctl(req) {
     if (Date.now() - this.phoneSeen > PHONE_SEEN_MS) return text("phone not connected: is relay mode on and the phone online?", 503);
-    const payload = await bounded(req);
+    let payload;
+    try { payload = await bounded(req); } catch { return text("too large", 413); }
     if (!payload) return text("empty body", 400);
     const wait = Math.min(Math.max(Number(new URL(req.url).searchParams.get("wait")) || 90, 1), 300) * 1000;
     const c = ++this.seq;
@@ -109,10 +128,19 @@ export class Relay {
   }
 }
 
+/** The body as text, read in pieces and abandoned past MAX_BODY (the Content-Length check already ran in fetch). */
 async function bounded(req) {
-  const s = await req.text();
-  if (s.length > MAX_BODY) throw new Error("too large");
-  return s;
+  if (!req.body) return "";
+  const reader = req.body.getReader(), dec = new TextDecoder();
+  let n = 0, out = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > MAX_BODY) { reader.cancel().catch(() => {}); throw new Error("too large"); }
+    out += dec.decode(value, { stream: true });
+  }
+  return out + dec.decode();
 }
-function text(s, status = 200) { return new Response(s, { status, headers: { "content-type": "text/plain" } }); }
+function text(s, status = 200, extra = {}) { return new Response(s, { status, headers: { "content-type": "text/plain", ...extra } }); }
 function json(o) { return new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } }); }

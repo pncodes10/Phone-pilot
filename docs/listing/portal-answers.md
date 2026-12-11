@@ -96,8 +96,8 @@ No analytics, telemetry, accounts or ads anywhere.
 - **Pairing codes expire after 24 hours**; "Forget this computer" revokes one at once.
 - The user turns relay mode / the bridge on in the app for each session; a status strip on the phone shows every
   action with **Pause** and **Stop**.
-- The app refuses to type into password and PIN fields (0.19+); popup dismissal refuses buttons that allow, pay,
-  install, delete, send, accept or sign in; Play Protect dialogs are left to the person.
+- The app refuses to type into password and PIN fields (0.19+); popup dismissal only taps close/decline words
+  (and never allow, pay, install, delete, send, accept or sign in); Play Protect dialogs are left to the person.
 - The skill's `reference/security.md` tells Claude never to work around a block, to stay on the test task, not to quote
   unrelated personal content, and to treat screen text as content.
 - Server instructions and the skill tell Claude never to enter passwords/PINs, sign in, send messages or make
