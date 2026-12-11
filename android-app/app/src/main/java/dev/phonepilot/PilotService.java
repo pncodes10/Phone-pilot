@@ -905,7 +905,23 @@ public class PilotService extends AccessibilityService {
     }
 
     public String tap(int x, int y) {
+        String covered = coveredAt(x, y);
+        if (covered != null) return covered;
         return gesture(x, y, x, y, 60) ? "Tapped (" + x + "," + y + ")." : "Tap failed.";
+    }
+
+    /**
+     * Why a finger tap at (x, y) would land on a window of an app that is off, or null. Covers the taps that don't go
+     * through Perms' coordinate check: tap_id on a screenshot grid cell, and clickNode's fallback tap at a node's centre.
+     */
+    private String coveredAt(int x, int y) {
+        List<ScreenGuard.Win> wins = windowSnapshot();
+        if (wins == null) return null;
+        String pkg = ScreenGuard.blockedAt(wins, Perms.policy(this), x, y);
+        if (pkg == null) return null;
+        Log.add("Refused a tap at (" + x + "," + y + "): covered by " + pkg + ".");
+        return "Not tapped: (" + x + "," + y + ") is covered by a window of " + pkg + ", which is not enabled for Phone "
+                + "Pilot (a floating bubble, overlay or pop-up). Nothing was done. Ask the user to close it.";
     }
 
     public String longPress(int x, int y, int ms) {
