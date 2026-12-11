@@ -1,0 +1,24 @@
+# Home-screen X demo (Phone Pilot 0.26+, Permissions > Home screen on). Test phone's page 3, 4 x 6 grid, 1080 x 2340.
+# From:  row 2: -, -, Camera, -        row 3: -, Assistant, Phone, Messages   row 4: -, -, Reminder, -
+#        row 5: -, Gaming Hub, -, -    row 6: Store, -, Play Store, -
+# To, an X across rows 2-5 (8 icons):
+#        row 2: Play Store, -, -, Camera
+#        row 3: -, Assistant, Phone, -
+#        row 4: -, Gaming Hub, Reminder, -
+#        row 5: Store, -, -, Messages
+# Order keeps every path clear of occupied cells. Cell centres: x 166 416 666 916, y 552 836 1120 1404 1686.
+steps:
+  - home
+  - swipe: [950, 1260, 150, 1260]           # to page 3
+  - wait: 1.5
+  - drag: {x1: 666, y1: 1686, x2: 166, y2: 552, hold_ms: 2000, move_ms: 1000, drop_ms: 400}   # Play Store: top left
+  - wait: 1
+  - drag: {x1: 666, y1: 552, x2: 916, y2: 552, hold_ms: 2000, move_ms: 700, drop_ms: 400}     # Camera: top right
+  - wait: 1
+  - drag: {x1: 916, y1: 836, x2: 916, y2: 1404, hold_ms: 2000, move_ms: 800, drop_ms: 400}    # Messages: bottom right
+  - wait: 1
+  - drag: {x1: 416, y1: 1404, x2: 416, y2: 1120, hold_ms: 2000, move_ms: 700, drop_ms: 400}   # Gaming Hub: centre left
+  - wait: 1
+  - drag: {x1: 166, y1: 1686, x2: 166, y2: 1404, hold_ms: 2000, move_ms: 700, drop_ms: 400}   # Store: bottom left
+  - wait: 2
+  - screenshot
