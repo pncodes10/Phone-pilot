@@ -346,7 +346,8 @@ def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
         except (TimeoutError, OSError):
             continue
     raise SystemExit(f"No answer from the phone within {timeout:.0f}s. Is relay mode on and the phone online? "
-                     f"An expired or replaced pairing code is another possible cause. {EXPIRED_HINT}")
+                     f"An expired or replaced pairing code is another possible cause, and so is a Phone Pilot app "
+                     f"older than this phonectl (it can't read the new message format: update the app). {EXPIRED_HINT}")
 
 
 def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
@@ -364,8 +365,8 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
         msg = e.read().decode(errors="replace")[:200]
         hint = {503: " (In Phone Pilot: is relay mode on, and is the phone online and unlocked? An expired or replaced "
                      "pairing code is another possible cause: " + EXPIRED_HINT + ")",
-                504: " (The phone didn't answer in time. An expired or replaced pairing code is one possible cause: "
-                     + EXPIRED_HINT + ")",
+                504: " (The phone didn't answer in time. An expired or replaced pairing code is one possible cause, "
+                     "and so is a Phone Pilot app older than this phonectl (update the app): " + EXPIRED_HINT + ")",
                 429: " (Too many commands in the last minute; wait about 30 s.)",
                 403: " (Blocked before reaching the relay: check that this environment allows the relay's address.)"}.get(e.code, "")
         raise SystemExit(f"Relay answered {e.code}: {msg}{hint}")
@@ -436,7 +437,9 @@ def _bridge_request(target: str, method: str, path: str, data: bytes = b"", file
     finally:
         if fh:
             fh.close()
-    ok = bool(got) and hmac.compare_digest(got, bridge_response_sig(key, nonce, status, body))
+    # Compared as bytes: a header with non-ASCII characters (from whatever answered) must fail the check, not crash.
+    ok = bool(got) and hmac.compare_digest(got.encode("utf-8", "replace"),
+                                           bridge_response_sig(key, nonce, status, body).encode())
     if status == 200:
         if not ok:
             raise SystemExit("The bridge's answer was not signed by this phone (a different device, or something on "
