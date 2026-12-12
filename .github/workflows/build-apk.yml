@@ -17,6 +17,7 @@ name: Build APK
 #   2. Optional, so branch builds update each other: repository secrets (a DIFFERENT key from the release one)
 #        PILOT_DEBUG_KEYSTORE_B64, PILOT_DEBUG_KEYSTORE_PASS (alias "pilot"). Without them each build uses a one-off
 #      key and installs only after uninstalling the installed Phone Pilot (then switch the accessibility service on again).
+# The build job fails if PILOT_KEYSTORE_B64 is still visible to it (a repository secret): move it into the environment.
 # Android only installs an APK over an installed one when both have the same key. Branch builds are signed with the
 # debug key, so they do not install over the released app; install the release APK for normal use.
 
@@ -41,6 +42,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: The release key must not be a repository secret
+        env:
+          PILOT_KEYSTORE_B64: ${{ secrets.PILOT_KEYSTORE_B64 }}
+        run: |
+          # Environment secrets are not visible to this job. If this one is, it is still a repository secret, so any
+          # workflow on any branch could read the release key. The value is only tested for emptiness, never printed.
+          if [ -n "$PILOT_KEYSTORE_B64" ]; then
+            echo "::error::PILOT_KEYSTORE_B64 is still a repository secret. Move PILOT_KEYSTORE_B64 and PILOT_KEYSTORE_PASS into the 'release' environment (Settings > Environments > release) and delete the repository-level copies."
+            exit 1
+          fi
 
       - name: Build (unsigned release)
         working-directory: android-app
