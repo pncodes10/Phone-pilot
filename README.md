@@ -144,7 +144,7 @@ Ask your agent things like:
     opens the same confirmation. Phone Pilot itself can never be turned on: the agent can't read or control any of its
     screens; only the cards it shows you are for you to answer. Android's Settings (with app info and accessibility
     settings, also manufacturers' versions) is never listed and always blocked. The home screen can be read, and
-    from app 0.25 rearranged, only if you turn on **Home screen** (below); it is never tapped. Android's Recents screen is never read. Floating windows of apps that are off are left out of reads, painted black in screenshots, and not tappable. The plain status bar, the keyboard and Android's own dialogs count as the app behind them.
+    from app 0.25 rearranged, only if you turn on **Home screen** (below); it is never tapped. Android's Recents screen is never read. Floating windows of apps that are off are left out of reads, painted black in screenshots, and not tappable. The plain status bar and navigation bar count as the app behind them. A keyboard of an app that is off is painted black in screenshots and its keys are not listed (its suggestion strip can show codes and text from other apps); `type_text` still works. Android's own dialogs (the app chooser, "App isn't responding" and crash dialogs) are left out of reads, painted black and not tappable by the agent: answer them yourself.
   - **Actions:** one switch each for Tap (also a batch's popup closing), Long press, Swipe and scroll, Drag (from
     app 0.25), Type text, Back, Home, and Recents and other system buttons. All on by default.
   - **Installing apps:** off by default. Off, `install_apk` is refused and Android's install and permission dialogs

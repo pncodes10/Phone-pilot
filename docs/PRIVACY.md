@@ -43,9 +43,9 @@ choose in the app:
 2. **Relay mode (default relay).** The phone and your agent both talk to a small Cloudflare Worker run by the
    maintainer. Every message is encrypted and authenticated with AES-256-GCM using the pairing code, which is never
    sent to the relay (it stays on your phone and with whoever you give it to; if you paste it into a cloud chat, it
-   is stored in that chat's history, so use Forget this computer or New code when you are done). The relay sees only encrypted bytes, a room id derived from the pairing code, and the time
-   and size of each message. It keeps messages only in memory until they are delivered (at most a few minutes) and
-   counts requests per room to apply rate limits. It stores nothing on disk.
+   is stored in that chat's history, so use Forget this computer or New code when you are done). The relay sees only encrypted bytes, a room id derived from the pairing code, the time
+   and size of each message and, like any web server, the IP address each device connects from. It keeps messages only in memory until they are delivered (at most a few minutes) and
+   counts requests per room and per client IP address (as seen by Cloudflare) to apply rate limits. It stores nothing on disk.
    Cloudflare processes these requests as the hosting provider
    ([Cloudflare privacy policy](https://www.cloudflare.com/privacypolicy/)).
 3. **Relay mode with an ntfy server.** If you set the relay to an ntfy server (such as ntfy.sh or your own), the same
@@ -68,7 +68,7 @@ On the phone (app-private storage, removed when you uninstall):
 - scripts you or your agent save;
 - app builds you send to the phone (deleted after a successful install, otherwise within a day) and the latest
   downloaded Phone Pilot update (older ones are deleted);
-- an activity log of the last 400 lines, kept in memory only and cleared when the app stops. It records what ran (tool names and the names of their inputs, not typed text or other values) and is copied to Android's system log (logcat) only in a debuggable build, never in the release app.
+- an activity log of the last 400 lines, kept in memory only and cleared when the app stops. It records what ran (tool names and the names of their inputs, never typed text or other values; task, reply, result and question text appears only as a length) and is copied to Android's system log (logcat) only in a debuggable build, never in the release app.
 
 On your computer, `phonectl` and the MCP server save screenshots and test-script results where you ask them to (by
 default the system temp folder). Nothing is sent to the maintainer.

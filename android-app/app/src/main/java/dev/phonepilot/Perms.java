@@ -423,10 +423,9 @@ final class Perms {
                             + "do it themselves." + TAIL, "uninstalling is always blocked", null);
                 String waiting = svc.installer.awaitingPerson();
                 if (act && waiting != null && p.endsWith(".packageinstaller"))
-                    return new Refusal(ALWAYS + "install_apk is waiting for the person to approve " + waiting + ": it is a new "
-                            + "app and its package name wasn't declared (package=), so only the person may tap Install. "
-                            + "Nothing was done. Ask the user (ask_user) to check the app and tap Install themselves (next time, "
-                            + "pass package=" + waiting + " if you know that is the app you mean to install)." + TAIL,
+                    return new Refusal(ALWAYS + "install_apk is waiting for the person to approve a new app: "
+                            + "its package name wasn't declared (package=), so only the person may tap Install. Nothing was done. Ask the user (ask_user) to check the app and "
+                            + "tap Install themselves (next time, pass package= with the name you expect)." + TAIL,
                             "the person must approve this install", null);
                 if (st.install) continue;
                 return new Refusal(INSTALL_OFF + "the install or permission dialog in front (" + AllowedLabel.of(svc, p)

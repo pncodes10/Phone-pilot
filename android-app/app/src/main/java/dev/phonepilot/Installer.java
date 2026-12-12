@@ -117,12 +117,6 @@ final class Installer {
 
     // ------------------------------------------------------------------ tool entry
 
-    /** True while an install_apk job of ours is running (it may then be the one using the system installer). */
-    boolean running() {
-        Job j = job;
-        return j != null && j.result == null && !j.cancelled;
-    }
-
     /**
      * Package name of the app the running install is waiting for the person to approve (new, and not declared with
      * package=), or null. While it is set, the agent may not act in the package installer (Perms).
@@ -287,7 +281,7 @@ final class Installer {
                     + " (version code " + info.getLongVersionCode() + ")";
             String before = installedVersion(pm, info.packageName);
             if (!declaredPkg.isEmpty() && !declaredPkg.equals(info.packageName)) {
-                j.finish(true, "The file is for " + info.packageName + ", not the declared package " + declaredPkg
+                j.finish(true, "The file's package name doesn't match the declared package " + declaredPkg
                         + ". It was deleted and nothing was installed.");
                 if (upload != null) upload.delete();
                 return;

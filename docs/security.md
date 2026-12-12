@@ -9,7 +9,7 @@ watch. It is not meant for running your personal apps or accounts. Because it us
 it can technically see and touch whatever is on screen. So access is limited by rules the **app enforces on the
 phone**: they apply whatever the AI agent, a script or a web page asks, and only you can change them, on the phone.
 
-This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To report a problem, see the
+This page describes Phone Pilot **0.27** and plugin / MCP server **0.21.0**. To report a problem, see the
 [security policy](https://github.com/pncodes10/Phone-pilot/security/policy).
 
 ## 1. You start and stop every session
@@ -46,9 +46,9 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 | **Apps** | Every app **off** | The agent can read and act only in apps you switch on. Elsewhere, every read and action is refused. A floating window of an app that is off (a chat bubble, a floating video, a chooser, another accessibility service's overlay) is left out of what the agent reads, can't be matched or tapped by text, isn't typed into, and is painted black in screenshots; a tap, swipe or scroll that would start on it is refused. Asking for an app that is off shows "Let the agent control <app>?" on the phone. |
 | **Actions** | On | Separate switches for tap, long press, swipe and scroll, drag (from app 0.25), typing, Back, Home, and Recents and other system buttons. |
 | **Home screen** (from app 0.25) | **Off** | Without it the home screen can neither be read nor acted on (its widgets and folders can show content from apps that are off). With it, it can be read, and its widgets are visible to the agent (your choice by turning it on), and the agent may drag, swipe and scroll there (for example to move icons). Taps, long presses and typing on it stay refused, drags, swipes and scrolls that start or end in the top 12% of the screen are refused, and so is a swipe held longer than the long-press time (it would pick an icon up). It changes your real layout: use a test phone or a spare page. |
-| **Installing apps** | **Off** | Installing builds and Android's install and permission dialogs. |
+| **Installing apps** | **Off** | Installing builds and Android's install and permission dialogs. Never Android's uninstall confirmation. The agent taps Install itself only for an app that is already installed or whose package name it declared with `package=` (its own claim: check unfamiliar apps yourself); a package name that doesn't match the file is refused. |
 | **Allowed websites** | **None** | Only the domains or links you list can be opened, and pages in browsers are checked against the list. |
-| **Notifications and quick settings** | **Off** | The notification shade (which can show one-time codes), quick-settings tiles, the lock screen and the power menu. |
+| **Notifications and quick settings** | **Off** | The notification shade (which can show one-time codes), quick-settings tiles, the lock screen and the power menu. While it is off, screenshots paint these black and a tap or swipe that starts on notification content is refused. |
 
 Changes are drafts until you tap **Save**, review the list of changes and confirm with your **fingerprint, face or
 screen lock**. No command can change permissions, and the phone does nothing for the agent while you are
@@ -56,7 +56,8 @@ confirming.
 
 While the phone is locked or its screen is off, commands from the Wi-Fi bridge and the relay alike can only look
 (screen reads, screenshots, waits, status); anything that acts is refused with nothing done. The "Agent needs you"
-notification shows only a generic notice on the lock screen, the pairing code and bridge token are marked sensitive
+notification never contains the question (it is on the orange card on the screen) and is redacted on the lock screen when your lock-screen
+setting hides sensitive content; then its Done button is also hidden until you unlock, while the alarm keeps ringing until Done or its time limit. The pairing code and bridge token are marked sensitive
 when copied to the clipboard, and Phone Pilot's own screen (which shows them) can't be screenshotted or recorded.
 
 ## 4. Always blocked
@@ -66,7 +67,9 @@ These can't be switched on:
 - Phone Pilot's own screens, so the agent can't change its own permissions;
 - Android **Settings**, including app info and accessibility settings;
 - **uninstalling** apps;
-- Play Protect warnings, which are always left to you: while one is in front, every tool call is refused, and the
+- Play Protect warnings, which are always left to you: while one is in front, every screen read and every tap, swipe, drag, typing or button press is refused (tools that
+  don't touch the screen, such as `status`, `ask_user`, `wait`, `list_apps`, `launch_app`, `open_url` and `press_button home`,
+  are not stopped by this particular check; `install_apk` has its own Play Protect check), and the
   Allow card is never offered for Google Play Store or Google Play services (you can still turn them on yourself in
   Permissions);
 - automatic popup closing never taps allow, pay, install, delete, send, accept or sign-in buttons.
@@ -86,9 +89,10 @@ These can't be switched on:
 Some checks depend on how each phone and browser draws its screens. We say so rather than overstate them:
 - recognising the notification shade and system menus by their system windows;
 - reading a browser's address bar to check the website;
-- recognising uninstall screens (by the installer's window name and by the installer being open when no install of ours is running, in any language, plus English wording).
+- recognising uninstall screens and buttons (by the installer's window name, and by uninstall words in 14 languages; plain Delete or Remove buttons only count in app stores and installers; an uninstall confirmation drawn inside an app's own window, with no uninstall word on the pressed button, can be missed);
+- recognising notification content and keyboard suggestion strips for touches (by view ids and window shape: a phone maker that names them differently may not be recognised; the screenshot mask and the screen reads still hide those windows).
 
-Web pages shown inside other apps count as that app. A screenshot is painted black over windows of apps that are off, the status bar and notification windows while Notifications and quick settings is off, and password fields; if Android won't say which windows are on screen, no screenshot is taken. Details:
+Web pages shown inside other apps count as that app. A screenshot is painted black over windows of apps that are off, the status bar and notification windows while Notifications and quick settings is off, and password fields, and over the keyboard of an app that is off; it is checked before and after the picture is taken, and if Android won't say which windows are on screen, no screenshot is taken and no touch is made. Windows from Android itself (the app chooser, "App isn't responding" and crash dialogs) are treated like windows of an app that is off: answer them yourself. Details:
 [Safety limits](https://github.com/pncodes10/Phone-pilot#safety-limits).
 
 ## Good practice

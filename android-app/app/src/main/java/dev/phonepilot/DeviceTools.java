@@ -1063,7 +1063,7 @@ public final class DeviceTools {
         String msg = in.optString("message", "").trim();
         if (!msg.isEmpty()) {
             p.ask(msg, in.optString("alert", "alarm").toLowerCase(java.util.Locale.US), in.optInt("ring", 30));
-            Log.add("Asked the user: " + msg);
+            Log.add("Asked the user (" + msg.length() + " characters).");
         } else if (!p.asking() && !p.answered()) {
             return err("No request is open. Pass message.");
         }

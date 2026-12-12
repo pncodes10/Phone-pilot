@@ -809,10 +809,11 @@ final class StatusPanel {
                 Notification.Builder b = new Notification.Builder(svc, channel)
                         .setSmallIcon(android.R.drawable.ic_dialog_alert)
                         .setContentTitle("Agent needs you")
-                        .setContentText(message)
-                        .setStyle(new Notification.BigTextStyle().bigText(message))
+                        // The question itself is shown only on the orange card on the screen, never in the notification:
+                        // a notification can appear on the lock screen, in a smartwatch or in a notification log.
+                        .setContentText("Open the phone to read the question.")
                         .setCategory(Notification.CATEGORY_REMINDER)
-                        // The question can hold private details: the lock screen shows only a generic notice.
+                        // Even this generic notice is redacted on the lock screen when the user's setting hides sensitive content.
                         .setVisibility(Notification.VISIBILITY_PRIVATE)
                         .setPublicVersion(new Notification.Builder(svc, channel)
                                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
