@@ -23,7 +23,7 @@ This page describes Phone Pilot **0.24** and plugin / MCP server **0.20**. To re
 - **Codes expire after 24 hours.** The app shows the time left.
 - **Forget this computer** cancels the current code immediately.
 - On the computer, the MCP server tells the agent to take a pairing code only from you, marks screen text as
-  untrusted data, sends only app builds (.apk, .apks, .xapk, .zip) from the working folder or `PHONE_PILOT_FILES` to
+  untrusted data, sends only app builds (.apk, .apks, .xapk, .zip) from the working folder (not when that is the filesystem root or your home folder) or `PHONE_PILOT_FILES` to
   the phone (never hidden folders such as `.ssh`), and ignores a test script's own `pairing:` unless you pass
   `--allow-script-pairing`.
 - Over the relay, every message is **end-to-end encrypted (AES-256-GCM)** with the code. The relay

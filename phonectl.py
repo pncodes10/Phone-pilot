@@ -505,8 +505,17 @@ def send(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
 
 UPLOAD_EXTENSIONS = (".apk", ".apks", ".xapk", ".zip")
 # Folders (besides the working directory and PHONE_PILOT_FILES) that uploads may come from: the folder of the
-# test script being run.
+# test script being run, only while that script runs.
 EXTRA_UPLOAD_ROOTS: list = []
+
+
+def too_broad_root(folder: str) -> bool:
+    """A filesystem or drive root, or the user's home folder: never an upload root on its own (MCP hosts often start
+    servers with such a working folder), so a prompt-injected path can't reach everything below it."""
+    real = os.path.realpath(os.path.expanduser(folder))
+    if os.path.dirname(real) == real:                  # "/" or "C:\\"
+        return True
+    return real == os.path.realpath(os.path.expanduser("~"))
 
 
 def check_upload_path(path: str) -> str:
@@ -517,11 +526,14 @@ def check_upload_path(path: str) -> str:
     file below that root: so a prompt-injected or shared script can't send ~/.ssh or ~/.aws to the phone, and
     symlinks can't point out of the allowed folders."""
     real = os.path.realpath(os.path.expanduser(path))
-    roots = [os.getcwd()] + [r for r in os.environ.get("PHONE_PILOT_FILES", "").split(os.pathsep) if r.strip()] \
-        + list(EXTRA_UPLOAD_ROOTS)
-    how = ("Only app builds (.apk, .apks, .xapk, .zip) inside the current folder, a folder listed in the "
-           "PHONE_PILOT_FILES environment variable (separate several with '" + os.pathsep + "'), or the test "
-           "script's folder can be sent to the phone.")
+    cwd = os.getcwd()
+    roots = ([] if too_broad_root(cwd) else [cwd]) \
+        + [r for r in os.environ.get("PHONE_PILOT_FILES", "").split(os.pathsep) if r.strip()] \
+        + [r for r in EXTRA_UPLOAD_ROOTS if not too_broad_root(r)]
+    how = ("Only app builds (.apk, .apks, .xapk, .zip) inside the project folder (the current folder, unless that is "
+           "the filesystem root or your home folder), a folder listed in the PHONE_PILOT_FILES environment variable "
+           "(separate several with '" + os.pathsep + "'), or the test script's folder can be sent to the phone. Run "
+           "from the project folder, or set PHONE_PILOT_FILES.")
     if not real.lower().endswith(UPLOAD_EXTENSIONS):
         raise SystemExit(f"Not sending {path}: it is not an .apk, .apks, .xapk or .zip file. {how}")
     if not os.path.isfile(real):
@@ -945,8 +957,19 @@ def send_unpaused(pairing: str, tool: str, args: dict, timeout: float, max_wait:
 
 
 def run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, timeout: float) -> int:
+    root = os.path.dirname(os.path.realpath(path))
+    EXTRA_UPLOAD_ROOTS.append(root)      # install: steps may use files next to the script, for this run only
+    try:
+        return _run_script(pairing, path, keep_going, out_dir, timeout)
+    finally:
+        try:
+            EXTRA_UPLOAD_ROOTS.remove(root)
+        except ValueError:
+            pass
+
+
+def _run_script(pairing: str, path: str, keep_going: bool, out_dir: str | None, timeout: float) -> int:
     script = load_script(path)
-    EXTRA_UPLOAD_ROOTS.append(os.path.dirname(os.path.realpath(path)))   # install: steps may use files next to the script
     app = script.get("app")
     default_timeout = float(script.get("timeout", 3))
     dismiss = [str(x) for x in (script.get("dismiss") or [])]   # popups to close before each step

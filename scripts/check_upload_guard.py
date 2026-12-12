@@ -69,6 +69,32 @@ with tempfile.TemporaryDirectory() as d:
         check("script folder root allowed", not refused(os.path.join(other, "o.apk")))
         phonectl.EXTRA_UPLOAD_ROOTS.clear()
 
+        # A working folder that is the filesystem root or the home folder is not an upload root.
+        os.chdir(os.path.abspath(os.sep))
+        check("cwd = filesystem root: nothing allowed", refused(ok_apk))
+        os.chdir(work)
+        old_home = os.environ.get("HOME")
+        os.environ["HOME"] = work
+        try:
+            check("cwd = home folder: nothing allowed", refused("app.apk"))
+            os.environ["PHONE_PILOT_FILES"] = work
+            check("PHONE_PILOT_FILES still names a folder explicitly", not refused("app.apk"))
+            os.environ.pop("PHONE_PILOT_FILES")
+        finally:
+            if old_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_home
+        check("script folder that is the root is ignored", (phonectl.EXTRA_UPLOAD_ROOTS.append(os.path.abspath(os.sep))
+              or True) and phonectl.too_broad_root(os.path.abspath(os.sep)))
+        phonectl.EXTRA_UPLOAD_ROOTS.clear()
+        # run_script adds the script folder only while it runs.
+        try:
+            phonectl.run_script("bridge:http://127.0.0.1:9#x", os.path.join(other, "missing.yaml"), False, None, 1)
+        except (SystemExit, OSError):
+            pass
+        check("script folder removed after the run", phonectl.EXTRA_UPLOAD_ROOTS == [])
+
         # A script's own pairing is ignored unless --allow-script-pairing is given.
         script = make(os.path.join(work, "t.yaml"), b'pairing: "bridge:http://127.0.0.1:9#x"\nsteps:\n  - home\n')
         env = {k: v for k, v in os.environ.items() if k != "PHONE_PAIRING"}
