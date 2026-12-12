@@ -28,12 +28,24 @@ final class ScreenGuard {
         boolean own(String pkg);
     }
 
-    /** One window: its package ("" when Android gave no root), type, layer (higher is on top) and bounds in screen pixels. */
+    /** The top part of the keyboard window where suggestion chips (a pasted code, copied text) are drawn. */
+    static final float IME_STRIP = 0.16f;
+
+    /**
+     * One window: its package ("" when Android gave no root), type, layer (higher is on top) and bounds in screen
+     * pixels. For a system UI window, "hot" holds the bounds {l, t, r, b} of the notification content in it (rows,
+     * a heads-up banner, quick-settings panels), which a touch may not land on while Notifications is off.
+     */
     static final class Win {
         final String pkg;
         final int type, layer, l, t, r, b;
+        final List<int[]> hot;
 
         Win(String pkg, int type, int layer, int l, int t, int r, int b) {
+            this(pkg, type, layer, l, t, r, b, null);
+        }
+
+        Win(String pkg, int type, int layer, int l, int t, int r, int b, List<int[]> hot) {
             this.pkg = pkg == null ? "" : pkg;
             this.type = type;
             this.layer = layer;
@@ -41,6 +53,7 @@ final class ScreenGuard {
             this.t = t;
             this.r = r;
             this.b = b;
+            this.hot = hot == null ? new ArrayList<int[]>() : hot;
         }
 
         boolean contains(int x, int y) { return x >= l && x < r && y >= t && y < b; }
@@ -63,11 +76,21 @@ final class ScreenGuard {
         return pkg != null && !pkg.isEmpty() && p.allowed(pkg);
     }
 
+    /**
+     * A keyboard window of an app that is not switched on. Keyboards draw data from other apps in their suggestion
+     * strip (a one-time code from Messages, the copied text), so such a window is painted over whole in screenshots
+     * and its nodes are left out of reads; typing with type_text is not affected.
+     */
+    static boolean imeHidden(String pkg, int type, Policy p) {
+        return type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && !(pkg != null && !pkg.isEmpty() && p.allowed(pkg));
+    }
+
     /** Bounds {l, t, r, b} of every window that must be painted over in a screenshot. */
     static List<int[]> hiddenRects(List<Win> wins, Policy p) {
         List<int[]> out = new ArrayList<>();
         for (Win w : wins) {
-            if (windowAllowed(w.pkg, w.type, p) || w.r <= w.l || w.b <= w.t) continue;
+            if (w.r <= w.l || w.b <= w.t) continue;
+            if (windowAllowed(w.pkg, w.type, p) && !imeHidden(w.pkg, w.type, p)) continue;
             out.add(new int[] { w.l, w.t, w.r, w.b });
         }
         return out;
@@ -80,6 +103,18 @@ final class ScreenGuard {
      */
     static String blockedAt(List<Win> wins, Policy p, int x, int y) {
         Win top = null;
+        boolean sysOff = !p.allowed("com.android.systemui");
+        for (Win w : wins) {
+            if (!w.contains(x, y)) continue;
+            // Notification content (a heads-up banner, the shade's rows, quick settings) while Notifications is off.
+            // The status and navigation bars have no such nodes, so gestures that start on them still work.
+            if (sysOff && w.pkg.equals("com.android.systemui"))
+                for (int[] h : w.hot)
+                    if (x >= h[0] && x < h[2] && y >= h[1] && y < h[3]) return w.pkg;
+            // The keyboard's suggestion strip, when the keyboard app is not switched on.
+            if (imeHidden(w.pkg, w.type, p) && y < w.t + (int) ((w.b - w.t) * IME_STRIP))
+                return w.pkg.isEmpty() ? "the keyboard" : w.pkg;
+        }
         for (Win w : wins) {
             if (neutral(w.pkg, w.type, p) || w.pkg.equals("com.android.systemui") || !w.contains(x, y)) continue;
             if (top == null || w.layer > top.layer) top = w;

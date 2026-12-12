@@ -478,8 +478,11 @@ final class Perms {
         }
         else return null;
         if (x < 0 || y < 0) return null;
-        List<ScreenGuard.Win> wins = svc.windowSnapshot();
-        if (wins == null) return null;
+        List<ScreenGuard.Win> wins = svc.windowSnapshotWait();
+        if (wins == null)
+            return new Refusal(NOT_ALLOWED_APP + "Android didn't say which windows are on screen, so the touch at (" + x + ","
+                    + y + ") can't be checked against apps that are off. Nothing was done. Try again in a moment." + TAIL,
+                    "windows unknown: touch refused", null);
         String pkg = ScreenGuard.blockedAt(wins, policy(svc), x, y);
         if (pkg == null) return null;
         return new Refusal(NOT_ALLOWED_APP + "the spot (" + x + "," + y + ") is covered by a window of " + pkg

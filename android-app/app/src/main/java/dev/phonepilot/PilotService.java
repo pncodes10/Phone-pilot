@@ -196,18 +196,57 @@ public class PilotService extends AccessibilityService {
         try {
             List<AccessibilityWindowInfo> ws = getWindows();
             if (ws == null || ws.isEmpty()) return null;
+            boolean sysOff = !Perms.policy(this).allowed("com.android.systemui");
             List<ScreenGuard.Win> out = new ArrayList<>();
             Rect b = new Rect();
             for (AccessibilityWindowInfo w : ws) {
                 AccessibilityNodeInfo r = w.getRoot();
                 String pkg = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
                 w.getBoundsInScreen(b);
-                out.add(new ScreenGuard.Win(pkg, w.getType(), w.getLayer(), b.left, b.top, b.right, b.bottom));
+                List<int[]> hot = new ArrayList<>();
+                if (sysOff && pkg.equals("com.android.systemui")) addNotificationRects(r, 0, hot);
+                out.add(new ScreenGuard.Win(pkg, w.getType(), w.getLayer(), b.left, b.top, b.right, b.bottom, hot));
             }
             return out;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Like windowSnapshot, but looks again for up to ~300 ms: the list is briefly empty while windows change. */
+    List<ScreenGuard.Win> windowSnapshotWait() {
+        List<ScreenGuard.Win> wins = windowSnapshot();
+        for (int i = 0; wins == null && i < 3; i++) {
+            sleep(100);
+            wins = windowSnapshot();
+        }
+        return wins;
+    }
+
+    /**
+     * Bounds of the notification content in a system UI window: heads-up banners, notification rows, the notification
+     * list and quick-settings panels, found by their view ids. The status and navigation bars have none of these, so a
+     * gesture that starts on a bar (Back, Home, pull-down) is not caught. Best effort: a phone maker that names these
+     * views differently is not recognised here (the screenshot mask and the screen reads still hide the whole window).
+     */
+    private static void addNotificationRects(AccessibilityNodeInfo n, int depth, List<int[]> out) {
+        if (n == null || depth > 40 || !n.isVisibleToUser()) return;
+        String id = n.getViewIdResourceName();
+        if (id != null) {
+            String low = id.toLowerCase(Locale.ROOT);
+            int slash = low.indexOf('/');
+            if (slash >= 0) low = low.substring(slash + 1);
+            boolean row = low.contains("expandablenotificationrow") || low.contains("heads_up") || low.contains("headsup")
+                    || low.contains("notification_stack") || low.contains("notification_panel")
+                    || low.contains("notification_shade") || low.startsWith("qs_") || low.contains("quick_settings")
+                    || low.contains("quick_qs") || (low.contains("notification") && !low.contains("icon") && !low.contains("chip"));
+            if (row) {
+                Rect r = new Rect();
+                n.getBoundsInScreen(r);
+                if (r.width() > 0 && r.height() > 0) out.add(new int[] { r.left, r.top, r.right, r.bottom });
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) addNotificationRects(n.getChild(i), depth + 1, out);
     }
 
     volatile long lastUiEvent = 0;
@@ -484,8 +523,10 @@ public class PilotService extends AccessibilityService {
             if (r == null) continue;
             String pkg = r.getPackageName() == null ? "" : r.getPackageName().toString();
             if (w.isActive() && !pkg.isEmpty()) activePkg = pkg;
-            if (!full && w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
-                // The keyboard's keys are noise for app testing: one line instead of dozens.
+            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                    && (!full || ScreenGuard.imeHidden(pkg, w.getType(), policy))) {
+                // The keyboard's keys are noise for app testing: one line instead of dozens. A keyboard of an app
+                // that is off is never listed (its suggestion strip can show codes and text from other apps).
                 Rect wb = new Rect();
                 w.getBoundsInScreen(wb);
                 keyboardTop = wb.top;
@@ -810,7 +851,8 @@ public class PilotService extends AccessibilityService {
             if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             AccessibilityNodeInfo r = w.getRoot();
             if (r == null) continue;
-            if (!ScreenGuard.windowAllowed(r.getPackageName() == null ? "" : r.getPackageName().toString(), w.getType(), policy)) continue;
+            String rp = r.getPackageName() == null ? "" : r.getPackageName().toString();
+            if (!ScreenGuard.windowAllowed(rp, w.getType(), policy) || ScreenGuard.imeHidden(rp, w.getType(), policy)) continue;
             roots.add(r);
         }
         if (roots.isEmpty()) {
@@ -916,8 +958,10 @@ public class PilotService extends AccessibilityService {
      * each swipe of scroll / scroll_to (whose start point is only known when it is made).
      */
     private String coveredAt(int x, int y, String what) {
-        List<ScreenGuard.Win> wins = windowSnapshot();
-        if (wins == null) return null;
+        List<ScreenGuard.Win> wins = windowSnapshotWait();
+        if (wins == null)
+            return "Not " + what + ": Android didn't say which windows are on screen, so a touch at (" + x + "," + y
+                    + ") can't be checked against apps that are off. Nothing was done. Try again in a moment.";
         String pkg = ScreenGuard.blockedAt(wins, Perms.policy(this), x, y);
         if (pkg == null) return null;
         Log.add("Refused a touch at (" + x + "," + y + "): covered by " + pkg + ".");
@@ -1255,6 +1299,10 @@ public class PilotService extends AccessibilityService {
      */
     public Shot screenshot(int maxSide, List<Elem> labels) {
         final Shot shot = new Shot();
+        // What must be hidden is read before the capture and again after it, and both are painted over: a banner or
+        // bubble that is on screen when the frame is taken but gone when the list is read is still covered.
+        List<int[]> before = privateRects();
+        if (before == null) { shot.error = PRIVACY_FAIL; return shot; }
         final AtomicReference<Bitmap> bmp = new AtomicReference<>();
         final AtomicReference<String> err = new AtomicReference<>();
         for (int attempt = 0; attempt < 3 && bmp.get() == null; attempt++) {
@@ -1280,8 +1328,10 @@ public class PilotService extends AccessibilityService {
         }
         Bitmap b = bmp.get();
         if (b == null) { shot.error = err.get() == null ? "screenshot timed out" : err.get(); return shot; }
-        String privacy = maskPrivate(b);
-        if (privacy != null) { shot.error = privacy; return shot; }
+        List<int[]> after = privateRects();
+        if (after == null) { shot.error = PRIVACY_FAIL; return shot; }
+        before.addAll(after);
+        maskPrivate(b, before);
         shot.screenWidth = b.getWidth();
         shot.screenHeight = b.getHeight();
         float scale = Math.min(1f, (float) maxSide / Math.max(b.getWidth(), b.getHeight()));
@@ -1300,22 +1350,28 @@ public class PilotService extends AccessibilityService {
         return shot;
     }
 
+    private static final String PRIVACY_FAIL = "couldn't tell which windows are on screen (or check it for password "
+            + "fields), so no screenshot was taken: it might show an app that is off. Try again in a moment, or use get_screen.";
+
     /**
-     * Paints black, before the picture is scaled or encoded: windows of apps that are off (chat heads, floating
-     * video, heads-up banners and the status bar while Notifications and quick settings is off, choosers) and every
-     * password field. Returns an error text, and the screenshot must not be sent, when the window list is missing.
+     * The screen rectangles that must be black in a screenshot right now: windows of apps that are off (chat heads,
+     * floating video, heads-up banners and the status bar while Notifications and quick settings is off, choosers,
+     * a keyboard of an app that is off) and every password field. Null when the window list is missing (fail closed).
      */
-    private String maskPrivate(Bitmap b) {
+    private List<int[]> privateRects() {
         List<ScreenGuard.Win> wins = windowSnapshot();
-        if (wins == null)
-            return "couldn't tell which windows are on screen, so no screenshot was taken (it might show an app that is off). "
-                    + "Try again in a moment, or use get_screen.";
+        if (wins == null) return null;
         List<int[]> rects = ScreenGuard.hiddenRects(wins, Perms.policy(this));
         try {
             for (AccessibilityWindowInfo w : getWindows()) addPasswordRects(w.getRoot(), 0, rects);
         } catch (Exception e) {
-            return "couldn't check the screen for password fields, so no screenshot was taken. Try again.";
+            return null;
         }
+        return rects;
+    }
+
+    /** Paints the rectangles black, before the picture is scaled or encoded. */
+    private void maskPrivate(Bitmap b, List<int[]> rects) {
         DisplayMetrics dm = realMetrics();
         float fx = (float) b.getWidth() / Math.max(1, dm.widthPixels), fy = (float) b.getHeight() / Math.max(1, dm.heightPixels);
         Canvas c = new Canvas(b);
@@ -1323,7 +1379,6 @@ public class PilotService extends AccessibilityService {
         black.setColor(Color.BLACK);
         black.setStyle(Paint.Style.FILL);
         for (int[] r : rects) c.drawRect(r[0] * fx, r[1] * fy, r[2] * fx, r[3] * fy, black);
-        return null;
     }
 
     private static void addPasswordRects(AccessibilityNodeInfo n, int depth, List<int[]> out) {
