@@ -1,0 +1,28 @@
+# Home-screen smiley with 8 icons (Phone Pilot 0.26+, Permissions > Home screen on). Test phone's page 3, 4 x 6 grid.
+# From:  row 5: Store, Play Store, Phone, Messages     row 6: Reminder, Camera, Assistant, Gaming Hub
+# To:    row 2: -, Play Store, Phone, -              (eyes)
+#        row 3: Store, -, -, Messages                (smile, top corners)
+#        row 4: Reminder, -, -, Gaming Hub           (smile, sides)
+#        row 5: -, Camera, Assistant, -              (smile, bottom)
+# Order keeps every path clear of occupied cells. Cell centres: x 166 416 666 916, y 552 836 1120 1404 1686.
+steps:
+  - home
+  - swipe: [950, 1260, 150, 1260]           # to page 3
+  - wait: 1.5
+  - drag: {x1: 166, y1: 1404, x2: 166, y2: 836, hold_ms: 2000, move_ms: 800, drop_ms: 400}    # Store
+  - wait: 1
+  - drag: {x1: 166, y1: 1686, x2: 166, y2: 1120, hold_ms: 2000, move_ms: 800, drop_ms: 400}   # Reminder
+  - wait: 1
+  - drag: {x1: 916, y1: 1404, x2: 916, y2: 836, hold_ms: 2000, move_ms: 800, drop_ms: 400}    # Messages
+  - wait: 1
+  - drag: {x1: 916, y1: 1686, x2: 916, y2: 1120, hold_ms: 2000, move_ms: 800, drop_ms: 400}   # Gaming Hub
+  - wait: 1
+  - drag: {x1: 416, y1: 1404, x2: 416, y2: 552, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Play Store: left eye
+  - wait: 1
+  - drag: {x1: 666, y1: 1404, x2: 666, y2: 552, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Phone: right eye
+  - wait: 1
+  - drag: {x1: 416, y1: 1686, x2: 416, y2: 1404, hold_ms: 2000, move_ms: 600, drop_ms: 400}   # Camera
+  - wait: 1
+  - drag: {x1: 666, y1: 1686, x2: 666, y2: 1404, hold_ms: 2000, move_ms: 600, drop_ms: 400}   # Assistant
+  - wait: 2
+  - screenshot
