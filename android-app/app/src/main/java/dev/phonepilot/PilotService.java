@@ -962,6 +962,11 @@ public class PilotService extends AccessibilityService {
         if (wins == null)
             return "Not " + what + ": Android didn't say which windows are on screen, so a touch at (" + x + "," + y
                     + ") can't be checked against apps that are off. Nothing was done. Try again in a moment.";
+        if ("tapped".equals(what) && Perms.uninstallAt(this, x, y)) {
+            Log.add("Refused a tap at (" + x + "," + y + "): uninstall button.");
+            return "Always blocked: Phone Pilot never uninstalls apps, so it doesn't tap \"Uninstall\" or answer an "
+                    + "uninstall confirmation. Nothing was done. If an app should be uninstalled, ask the user to do it themselves.";
+        }
         String pkg = ScreenGuard.blockedAt(wins, Perms.policy(this), x, y);
         if (pkg == null) return null;
         Log.add("Refused a touch at (" + x + "," + y + "): covered by " + pkg + ".");

@@ -15,6 +15,8 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -613,48 +615,120 @@ final class Perms {
     }
 
     /**
-     * Best effort: the package installer also shows the uninstall confirmation. Recognised, in order, by the window
-     * class the installer announced (UninstallerActivity, UninstallAlertDialogFragment: any language), by the
-     * installer being in front while no install_apk job of ours is running (so it isn't ours to use), and by an
-     * "uninstall" word (English) or an id with "uninstall" in it on screen.
+     * Best effort: the package installer also shows the uninstall confirmation. Recognised by the window class the
+     * installer announced (UninstallerActivity, UninstallAlertDialogFragment: any language), or by uninstall wording
+     * (14 languages, see PopupWords) or an id with "uninstall" in it on the installer's screen. An installer screen
+     * that is neither (an install started elsewhere, "App installed") follows the Installing apps switch.
      */
     private static boolean uninstallDialog(PilotService svc, String pkg) {
         if (svc.uninstallClass) return true;
-        if (pkg.endsWith(".packageinstaller") && !svc.installer.running()) return true;
         try {
             for (AccessibilityWindowInfo w : svc.getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot();
                 if (r == null || r.getPackageName() == null || !pkg.equals(r.getPackageName().toString())) continue;
-                if (mentions(r, 0, "uninstall")) return true;
+                if (mentionsUninstall(r, 0, false)) return true;
             }
         } catch (Exception ignored) { }
         return false;
     }
 
-    private static boolean mentions(AccessibilityNodeInfo n, int depth, String word) {
+    /** An id with "uninstall" in it, or text or a description that says uninstall (generic words too when store is set). */
+    private static boolean mentionsUninstall(AccessibilityNodeInfo n, int depth, boolean store) {
         if (n == null || depth > 30) return false;
-        String id = n.getViewIdResourceName();
-        if ((id != null && id.toLowerCase(Locale.ROOT).contains(word)) || has(n.getText(), word) || has(n.getContentDescription(), word))
-            return true;
-        for (int i = 0; i < n.getChildCount(); i++) if (mentions(n.getChild(i), depth + 1, word)) return true;
+        if (uninstallLabel(n, store)) return true;
+        for (int i = 0; i < n.getChildCount(); i++) if (mentionsUninstall(n.getChild(i), depth + 1, store)) return true;
         return false;
     }
 
-    private static boolean has(CharSequence cs, String word) {
-        return cs != null && cs.toString().toLowerCase(Locale.ROOT).contains(word);
+    /** This node's own id, text or description says uninstall. */
+    private static boolean uninstallLabel(AccessibilityNodeInfo n, boolean store) {
+        String id = n.getViewIdResourceName();
+        if (id != null && id.toLowerCase(Locale.ROOT).contains("uninstall")) return true;
+        return uninstallText(n.getText(), store) || uninstallText(n.getContentDescription(), store);
     }
 
-    /** Best effort: refuse a tap on an item labelled "Uninstall" in any app (e.g. an app store's button). */
-    private static Refusal uninstallTap(PilotService svc, String name, JSONObject in) {
-        String label = "";
-        if (name.equals("tap_text")) label = in.optString("text", "") + " " + in.optString("res_id", "");
-        else if (name.equals("tap_id") || name.equals("tap_element") || name.equals("long_press")) {
-            AccessibilityNodeInfo n = svc.peekNode(in.optInt("id", in.optInt("index", -1)));
-            if (n != null) label = n.getText() + " " + n.getContentDescription() + " " + n.getViewIdResourceName();
+    private static boolean uninstallText(CharSequence cs, boolean store) {
+        if (cs == null) return false;
+        String t = cs.toString();
+        return PopupWords.isUninstall(t) || (store && PopupWords.isUninstallGeneric(t));
+    }
+
+    /** App stores and installers, where a plain "Delete" or "Remove" button uninstalls the app. */
+    private static boolean storeOrInstaller(String pkg) {
+        if (pkg == null) return false;
+        String p = pkg.toLowerCase(Locale.ROOT);
+        return p.endsWith(".packageinstaller") || p.equals("com.android.vending") || p.equals("com.sec.android.app.samsungapps")
+                || p.equals("com.huawei.appmarket") || p.equals("com.xiaomi.mipicks") || p.equals("com.heytap.market")
+                || p.equals("com.amazon.venezia") || p.equals("org.fdroid.fdroid") || p.equals("com.aurora.store")
+                || p.contains("appstore") || p.contains("app_store") || p.contains("appmarket") || p.contains("galaxystore");
+    }
+
+    /**
+     * Whether a finger touch at (x, y) would press an uninstall button or answer an uninstall confirmation: the node
+     * under the point (or what it holds, or the labels of the few levels above it) says uninstall in any of the 14
+     * languages, or the point is in a dialog-sized window whose content does. Plain Delete / Remove words count only
+     * in app stores and installers.
+     */
+    static boolean uninstallAt(PilotService svc, int x, int y) {
+        try {
+            android.util.DisplayMetrics dm = svc.realMetrics();
+            List<AccessibilityWindowInfo> ws = new ArrayList<>(svc.getWindows());
+            Collections.sort(ws, new Comparator<AccessibilityWindowInfo>() {
+                @Override public int compare(AccessibilityWindowInfo a, AccessibilityWindowInfo b) { return b.getLayer() - a.getLayer(); }
+            });
+            for (AccessibilityWindowInfo w : ws) {
+                android.graphics.Rect wb = new android.graphics.Rect();
+                w.getBoundsInScreen(wb);
+                if (!wb.contains(x, y) || w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) return false;
+                String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
+                boolean store = storeOrInstaller(pkg);
+                AccessibilityNodeInfo n = deepestAt(root, 0, x, y);
+                if (n != null) {
+                    if (mentionsUninstall(n, 0, store)) return true;
+                    AccessibilityNodeInfo p = n.getParent();
+                    for (int i = 0; p != null && i < 6; i++, p = p.getParent()) if (uninstallLabel(p, store)) return true;
+                }
+                boolean dialogSized = (long) wb.width() * wb.height() < 0.85 * dm.widthPixels * dm.heightPixels;
+                return dialogSized && mentionsUninstall(root, 0, false);
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    private static AccessibilityNodeInfo deepestAt(AccessibilityNodeInfo n, int depth, int x, int y) {
+        if (n == null || depth > 40 || !n.isVisibleToUser()) return null;
+        android.graphics.Rect b = new android.graphics.Rect();
+        n.getBoundsInScreen(b);
+        if (!b.contains(x, y)) return null;
+        for (int i = n.getChildCount() - 1; i >= 0; i--) {
+            AccessibilityNodeInfo c = deepestAt(n.getChild(i), depth + 1, x, y);
+            if (c != null) return c;
         }
-        if (!label.toLowerCase(Locale.ROOT).contains("uninstall")) return null;
-        return new Refusal(ALWAYS + "Phone Pilot never uninstalls apps, so it doesn't tap \"Uninstall\". Nothing was done. "
-                + "If an app should be uninstalled, ask the user to do it themselves." + TAIL,
+        return n;
+    }
+
+    /** Best effort: refuse a tap on an item labelled "Uninstall" (any of 14 languages) in any app, e.g. an app store's button. */
+    private static Refusal uninstallTap(PilotService svc, String name, JSONObject in) {
+        boolean hit = false;
+        String front = svc.front().active;
+        boolean store = storeOrInstaller(front);
+        if (name.equals("tap_text")) {
+            String t = in.optString("text", "");
+            hit = PopupWords.isUninstall(t) || (store && PopupWords.isUninstallGeneric(t))
+                    || in.optString("res_id", "").toLowerCase(Locale.ROOT).contains("uninstall");
+        } else if (name.equals("tap_id") || name.equals("tap_element") || name.equals("long_press")) {
+            AccessibilityNodeInfo n = svc.peekNode(in.optInt("id", in.optInt("index", -1)));
+            if (n != null) hit = mentionsUninstall(n, 0, store);
+            if (!hit && (name.equals("long_press") || name.equals("tap")) && in.has("x") && in.has("y"))
+                hit = uninstallAt(svc, in.optInt("x", -1), in.optInt("y", -1));
+        } else if (name.equals("tap") && in.has("x") && in.has("y")) {
+            hit = uninstallAt(svc, in.optInt("x", -1), in.optInt("y", -1));
+        }
+        if (!hit) return null;
+        return new Refusal(ALWAYS + "Phone Pilot never uninstalls apps, so it doesn't tap \"Uninstall\" or answer an uninstall "
+                + "confirmation. Nothing was done. If an app should be uninstalled, ask the user to do it themselves." + TAIL,
                 "uninstalling is always blocked", null);
     }
 

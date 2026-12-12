@@ -158,13 +158,47 @@ final class PopupWords {
             "حسنا", "ya", "evet", "tamam", "ठीक है"
     };
 
+    /**
+     * Words that mean "uninstall" and little else (substring match on the normalized label), in the 14 languages.
+     * Used to refuse uninstall buttons and confirmations in any app, never to allow anything.
+     */
+    private static final String[] UNINSTALL = {
+            "uninstal", "desinstal", "d\u00e9sinstall", "desinstall", "deinstall", "disinstall",
+            "\u0905\u0928\u0907\u0902\u0938\u094d\u091f\u0949\u0932", "\u0905\u0928\u0907\u0902\u0938\u094d\u091f\u093e\u0932",
+            "\u30a2\u30f3\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb", "\u5378\u8f7d", "\u5378\u8f09",
+            "\u89e3\u9664\u5b89\u88c5", "\u89e3\u9664\u5b89\u88dd", "\uc5b8\uc778\uc2a4\ud1a8",
+            "\uc571 \uc0ad\uc81c", "\uc571 \uc81c\uac70", "\uc571\uc744 \uc0ad\uc81c", "\uc571\uc744 \uc81c\uac70",
+            "\u0443\u0434\u0430\u043b\u0438\u0442\u044c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435",
+            "\u0443\u0434\u0430\u043b\u0435\u043d\u0438\u0435 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f",
+            "\u0434\u0435\u0438\u043d\u0441\u0442\u0430\u043b\u043b",
+            "\u0625\u0644\u063a\u0627\u0621 \u0627\u0644\u062a\u062b\u0628\u064a\u062a",
+            "\u0627\u0644\u063a\u0627\u0621 \u0627\u0644\u062a\u062b\u0628\u064a\u062a",
+            "copot pemasangan", "y\u00fcklemeyi kald\u0131r", "yuklemeyi kaldir", "uygulamay\u0131 kald\u0131r"
+    };
+
+    /**
+     * Whole-label words that delete or remove: uninstall in an app store (where the button just says "Delete" or
+     * "Remove"), but ordinary buttons elsewhere. Only checked for app-store and installer packages.
+     */
+    private static final String[] UNINSTALL_GENERIC = {
+            "delete", "remove", "eliminar", "quitar", "supprimer", "entfernen", "l\u00f6schen", "excluir", "remover",
+            "elimina", "rimuovi", "\u0939\u091f\u093e\u090f\u0902", "\u0939\u091f\u093e\u090f\u0901",
+            "\u524a\u9664", "\u5220\u9664", "\u522a\u9664", "\uc0ad\uc81c", "\uc81c\uac70",
+            "\u0443\u0434\u0430\u043b\u0438\u0442\u044c", "\u062d\u0630\u0641", "\u0625\u0632\u0627\u0644\u0629",
+            "hapus", "kald\u0131r", "sil"
+    };
+
     private static final Set<String> SAFE_SET = new HashSet<>();
     private static final Set<String> YES_SET = new HashSet<>();
     private static final String[] RISKY_N = new String[RISKY.length];
+    private static final String[] UNINSTALL_N = new String[UNINSTALL.length];
+    private static final Set<String> UNINSTALL_GENERIC_SET = new HashSet<>();
     static {
         for (String s : SAFE) SAFE_SET.add(norm(s));
         for (String s : YES) YES_SET.add(norm(s));
         for (int i = 0; i < RISKY.length; i++) RISKY_N[i] = norm(RISKY[i]);
+        for (int i = 0; i < UNINSTALL.length; i++) UNINSTALL_N[i] = norm(UNINSTALL[i]);
+        for (String g : UNINSTALL_GENERIC) UNINSTALL_GENERIC_SET.add(norm(g));
     }
 
     /** Lower-case; anything that is not a letter, digit or combining mark becomes a single space. */
@@ -200,5 +234,18 @@ final class PopupWords {
         n = n.replace("terima kasih", "");      // Indonesian "thank you" contains "terima" (accept)
         for (String r : RISKY_N) if (n.contains(r)) return true;
         return false;
+    }
+
+    /** True when the text says "uninstall" in one of the 14 languages. */
+    static boolean isUninstall(String text) {
+        String n = norm(text);
+        if (n.isEmpty()) return false;
+        for (String u : UNINSTALL_N) if (n.contains(u)) return true;
+        return false;
+    }
+
+    /** True when the whole label is a plain "delete" or "remove" word, which in an app store means uninstall. */
+    static boolean isUninstallGeneric(String text) {
+        return UNINSTALL_GENERIC_SET.contains(norm(text));
     }
 }
