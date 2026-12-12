@@ -6,7 +6,7 @@ license: "MIT"
 
 # Driving the phone with Phone Pilot
 
-Phone Pilot is an Accessibility Service app on the user's Android phone. You send it commands with `phonectl` (about 0.6-2 s per round trip) through the shared, end-to-end encrypted Phone Pilot relay, or through its Wi-Fi bridge. Source and newest app: https://github.com/pncodes10/Phone-pilot (app: https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk). Written for **Phone Pilot 0.24+**; if a tool answers "Unknown tool", ask the user to update the app.
+Phone Pilot is an Accessibility Service app on the user's Android phone. You send it commands with `phonectl` (about 0.6-2 s per round trip) through the shared, end-to-end encrypted Phone Pilot relay, or through its Wi-Fi bridge. Source and newest app: https://github.com/pncodes10/Phone-pilot (app: https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk). Written for **Phone Pilot 0.27+**; if a tool answers "Unknown tool", or phonectl says the app is too old, ask the user to update the app.
 
 **Intended use: testing and debugging apps the user is building**, on their own phone, while they watch. Access is controlled on the phone: the user starts each session, every app and website starts blocked until they allow it (confirmed with their fingerprint or screen lock), pairing codes expire after 24 hours, and passwords, Phone Pilot itself, Android Settings and uninstalling are always blocked. **Read `reference/security.md` before your first command**: it lists what the phone enforces and how you must behave when something is blocked.
 
