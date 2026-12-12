@@ -46,7 +46,9 @@ public final class RemoteServer {
     private static final int MAX_NONCES = 4096;
     private static final int MAX_HEADERS = 64;
     private static final int MAX_HEADER_BYTES = 32 * 1024;
-    private static final long HEAD_DEADLINE_MS = 60_000;     // request line + headers + a non-upload body
+    private static final long HEAD_DEADLINE_MS = 10_000;     // accept to the end of the headers, before authentication
+    private static final long BODY_DEADLINE_MS = 60_000;     // a non-upload body, once the signature checked out
+    private static final int MAX_PER_PEER = 4;               // open connections from one address
     private static final long UPLOAD_DEADLINE_MS = 15 * 60_000;
     private static final int READ_TIMEOUT_MS = 30_000;
 
@@ -54,9 +56,10 @@ public final class RemoteServer {
     private volatile ServerSocket server;
     private volatile String token;
     private volatile byte[] key;
-    private final ExecutorService pool = new ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS,
+    private final ExecutorService pool = new ThreadPoolExecutor(8, 8, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<Runnable>(16), new ThreadPoolExecutor.AbortPolicy());
     private final Map<String, Long> nonces = new LinkedHashMap<>();       // nonce -> time first seen (ms)
+    private final Map<String, Integer> perPeer = new HashMap<>();         // address -> open connections
     private final Set<String> refused = new HashSet<>();                  // addresses already logged
     private long lastRefusedLog;
 
@@ -84,9 +87,17 @@ public final class RemoteServer {
                             closeQuietly(s);
                             continue;
                         }
+                        final String peer = s.getInetAddress().getHostAddress();
+                        if (!enter(peer)) { closeQuietly(s); continue; }      // one address can't hold every slot
+                        final long accepted = System.currentTimeMillis();
                         try {
-                            pool.execute(new Runnable() { @Override public void run() { handle(s); } });
+                            pool.execute(new Runnable() {
+                                @Override public void run() {
+                                    try { handle(s, accepted); } finally { leave(peer); }
+                                }
+                            });
                         } catch (RejectedExecutionException busy) {
+                            leave(peer);
                             closeQuietly(s);
                         }
                     } catch (IOException e) {
@@ -124,6 +135,23 @@ public final class RemoteServer {
         Log.add("Wi-Fi bridge: refused a connection from outside the local network (" + who + ").");
     }
 
+    /** Counts an open connection from this address; false (refuse it at once) when it already has MAX_PER_PEER. */
+    private boolean enter(String peer) {
+        synchronized (perPeer) {
+            Integer n = perPeer.get(peer);
+            if (n != null && n >= MAX_PER_PEER) return false;
+            perPeer.put(peer, n == null ? 1 : n + 1);
+            return true;
+        }
+    }
+
+    private void leave(String peer) {
+        synchronized (perPeer) {
+            Integer n = perPeer.get(peer);
+            if (n == null || n <= 1) perPeer.remove(peer); else perPeer.put(peer, n - 1);
+        }
+    }
+
     private static void closeQuietly(Socket s) {
         try { s.close(); } catch (IOException ignored) { }
     }
@@ -150,12 +178,12 @@ public final class RemoteServer {
         @Override public int read(byte[] b, int off, int len) throws IOException { arm(); return in.read(b, off, len); }
     }
 
-    private void handle(Socket s) {
+    private void handle(Socket s, long accepted) {
         byte[] k = key;
         String nonce = null;
         boolean authed = false;
         try {
-            DeadlineInput raw = new DeadlineInput(s, HEAD_DEADLINE_MS);
+            DeadlineInput raw = new DeadlineInput(s, Math.max(1, accepted + HEAD_DEADLINE_MS - System.currentTimeMillis()));
             InputStream in = new BufferedInputStream(raw);
             int[] budget = { MAX_HEADER_BYTES };
             String requestLine = readLine(in, budget);
@@ -205,6 +233,7 @@ public final class RemoteServer {
             }
             nonce = n;
             authed = true;
+            raw.setDeadlineIn(BODY_DEADLINE_MS);      // the longer deadlines apply only after the signature checks
             if (Pairing.tokenExpired(svc)) {      // 24 h after it was made (Pairing): no command runs
                 respond(s, 401, new JSONObject().put("error", Pairing.expiredMessage(true)).toString(), k, nonce);
                 return;
