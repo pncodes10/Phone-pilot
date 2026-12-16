@@ -197,6 +197,7 @@ public class PilotService extends AccessibilityService {
             List<AccessibilityWindowInfo> ws = getWindows();
             if (ws == null || ws.isEmpty()) return null;
             boolean sysOff = !Perms.policy(this).allowed("com.android.systemui");
+            DisplayMetrics dm = realMetrics();
             List<ScreenGuard.Win> out = new ArrayList<>();
             Rect b = new Rect();
             for (AccessibilityWindowInfo w : ws) {
@@ -204,7 +205,17 @@ public class PilotService extends AccessibilityService {
                 String pkg = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
                 w.getBoundsInScreen(b);
                 List<int[]> hot = new ArrayList<>();
-                if (sysOff && pkg.equals("com.android.systemui")) addNotificationRects(r, 0, hot);
+                if (sysOff && pkg.equals("com.android.systemui")) {
+                    addNotificationRects(r, 0, hot);
+                    // A panel or dialog (not a status or navigation bar): whatever it shows is off limits, so its content
+                    // area counts too (a transparent full-screen shade window has none outside its rows).
+                    if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION
+                            && !ScreenGuard.isBar(b.left, b.top, b.right, b.bottom, dm.widthPixels, dm.heightPixels)) {
+                        Rect c = new Rect();
+                        Perms.contentBounds(r, 0, c);
+                        if (!c.isEmpty()) hot.add(new int[] { c.left, c.top, c.right, c.bottom });
+                    }
+                }
                 out.add(new ScreenGuard.Win(pkg, w.getType(), w.getLayer(), b.left, b.top, b.right, b.bottom, hot));
             }
             return out;

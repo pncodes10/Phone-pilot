@@ -108,9 +108,12 @@ final class ScreenGuard {
             if (!w.contains(x, y)) continue;
             // Notification content (a heads-up banner, the shade's rows, quick settings) while Notifications is off.
             // The status and navigation bars have no such nodes, so gestures that start on them still work.
-            if (sysOff && w.pkg.equals("com.android.systemui"))
+            if (sysOff && w.pkg.equals("com.android.systemui")) {
+                // A system UI activity (USB debugging, screen-capture prompts) is a dialog, never a bar.
+                if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) return w.pkg;
                 for (int[] h : w.hot)
                     if (x >= h[0] && x < h[2] && y >= h[1] && y < h[3]) return w.pkg;
+            }
             // The keyboard's suggestion strip, when the keyboard app is not switched on.
             if (imeHidden(w.pkg, w.type, p) && y < w.t + (int) ((w.b - w.t) * IME_STRIP))
                 return w.pkg.isEmpty() ? "the keyboard" : w.pkg;
@@ -121,6 +124,18 @@ final class ScreenGuard {
         }
         if (top == null || windowAllowed(top.pkg, top.type, p)) return null;
         return top.pkg.isEmpty() ? "an unknown window" : top.pkg;
+    }
+
+    /**
+     * The status bar or the navigation bar: a strip across (nearly) the whole width touching the top or bottom edge, or
+     * across the whole height touching the left or right edge, thinner than 15% of the screen. A system UI window of
+     * any other shape is a panel or dialog.
+     */
+    static boolean isBar(int l, int t, int r, int b, int sw, int sh) {
+        int w = r - l, h = b - t;
+        boolean horizontal = w >= sw * 0.9f && h < sh * 0.15f && (t <= 2 || b >= sh - 2);
+        boolean vertical = h >= sh * 0.9f && w < sw * 0.15f && (l <= 2 || r >= sw - 2);
+        return horizontal || vertical;
     }
 
     /** A window class or title that names Android's Recents / Overview screen. */

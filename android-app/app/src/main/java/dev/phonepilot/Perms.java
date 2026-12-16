@@ -808,7 +808,7 @@ final class Perms {
     }
 
     /** The area covered by visible items with text (a heads-up banner covers little; the shade, most of the screen). */
-    private static void contentBounds(AccessibilityNodeInfo n, int depth, android.graphics.Rect out) {
+    static void contentBounds(AccessibilityNodeInfo n, int depth, android.graphics.Rect out) {
         if (n == null || depth > 25 || !n.isVisibleToUser()) return;
         if ((n.getText() != null && n.getText().length() > 0) || (n.getContentDescription() != null && n.getContentDescription().length() > 0)) {
             android.graphics.Rect b = new android.graphics.Rect();
