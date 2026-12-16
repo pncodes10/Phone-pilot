@@ -291,8 +291,8 @@ final class Installer {
             final boolean autoTap = confirm && (declaredPkg.equals(info.packageName) || before != null);
             j.personTaps = !(declaredPkg.equals(info.packageName) || before != null);
             if (confirm && !autoTap)
-                j.note = " Phone Pilot did not tap Install itself: " + info.packageName + " is not installed yet and the "
-                        + "request didn't declare package=" + info.packageName + ", so the person had to approve it.";
+                j.note = " Phone Pilot did not tap Install itself: it is a new app that wasn't declared with package=, so the "
+                        + "person had to approve it.";
             if (j.cancelled) { j.finish(true, cancelText(j)); return; }
 
             j.stage = "Installing " + what;
@@ -325,8 +325,8 @@ final class Installer {
                     continue;
                 }
                 if (!autoTap) {
-                    j.stage = "Waiting for the person to tap Install on the phone: " + info.packageName + " is a new app and "
-                            + "wasn't declared with package=" + info.packageName + " (ask_user them)";
+                    j.stage = "Waiting for the person to tap Install on the phone: it is a new app that "
+                            + "wasn't declared with package= (ask_user them)";
                     continue;
                 }
                 if (taps < 3 && SystemClock.uptimeMillis() - lastTap > 2500) {

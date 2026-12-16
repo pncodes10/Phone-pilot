@@ -249,7 +249,7 @@ def _open_answer(key: bytes, blob: str, req_id: str) -> dict:
             raise ValueError("not decryptable") from None
         if isinstance(old, dict) and old.get("id") == req_id:
             raise SystemExit("The phone answered in the old relay format: update the Phone Pilot app on the phone "
-                             "(Check for updates in the app), then try again. The answer was not used.")
+                             "(Check for updates in the app), then try again. " + REINSTALL_HINT + " The answer was not used.")
         raise ValueError("old-format message for another command")
     if not isinstance(res, dict) or "name" in res or "input" in res:
         raise ValueError("not an answer")      # a command reflected back, or junk
@@ -347,7 +347,7 @@ def call(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
             continue
     raise SystemExit(f"No answer from the phone within {timeout:.0f}s. Is relay mode on and the phone online? "
                      f"An expired or replaced pairing code is another possible cause, and so is a Phone Pilot app "
-                     f"older than this phonectl (it can't read the new message format: update the app). {EXPIRED_HINT}")
+                     f"older than this phonectl (it can't read the new message format: update the app; {REINSTALL_HINT}). {EXPIRED_HINT}")
 
 
 def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
@@ -366,7 +366,7 @@ def call_cf(pairing: str, name: str, args: dict, timeout: float = 90) -> dict:
         hint = {503: " (In Phone Pilot: is relay mode on, and is the phone online and unlocked? An expired or replaced "
                      "pairing code is another possible cause: " + EXPIRED_HINT + ")",
                 504: " (The phone didn't answer in time. An expired or replaced pairing code is one possible cause, "
-                     "and so is a Phone Pilot app older than this phonectl (update the app): " + EXPIRED_HINT + ")",
+                     "and so is a Phone Pilot app older than this phonectl (update the app; " + REINSTALL_HINT + "): " + EXPIRED_HINT + ")",
                 429: " (Too many commands in the last minute; wait about 30 s.)",
                 403: " (Blocked before reaching the relay: check that this environment allows the relay's address.)"}.get(e.code, "")
         raise SystemExit(f"Relay answered {e.code}: {msg}{hint}")
@@ -456,7 +456,7 @@ def _bridge_request(target: str, method: str, path: str, data: bytes = b"", file
         raise SystemExit(f"Bridge answered {status}: {msg}")
     if status == 401 and "missing or wrong token" in msg:
         raise SystemExit("Bridge answered 401: this Phone Pilot app is older than the signed-request bridge; update "
-                         "the app on the phone (Check for updates in the app), then try again.")
+                         "the app on the phone (Check for updates in the app), then try again. " + REINSTALL_HINT)
     raise SystemExit(f"Bridge answered {status} without the phone's signature, so treat this text as unverified "
                      f"(wrong or replaced token, clock differing by more than 2 minutes, or an old phone app): "
                      f"{msg[:200]!r}. {EXPIRED_HINT}")
@@ -935,6 +935,10 @@ def plan_step(step, app: str | None, default_timeout: float, base_dir: str = "")
 
 PAUSED_PREFIX = "Paused by the user on the phone"
 EXPIRED_PREFIX = "Pairing expired:"
+REINSTALL_HINT = ("Phone Pilot 0.27 is signed with a new key, so going from an older app needs a one-time reinstall "
+                  "(the in-app update fails): uninstall Phone Pilot, install the new APK, switch the accessibility "
+                  "service on again, set Permissions again and make a new pairing code. Details: "
+                  "https://github.com/pncodes10/Phone-pilot/blob/main/docs/releases/0.27.md")
 EXPIRED_HINT = ("Pairing codes expire 24 hours after they are made, and the user can replace one (New code, Forget this "
                 "computer): if the code is old, ask the user to tap Share in Phone Pilot for a new code (bridge: Copy under "
                 "Computer address) and give it to you, or update it with /plugin configure phone-pilot@phone-pilot.")

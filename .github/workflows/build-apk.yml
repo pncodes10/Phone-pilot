@@ -150,7 +150,7 @@ jobs:
               gh release create "v$VN" PhonePilot.apk --target "$GITHUB_SHA" --title "Phone Pilot $VN" --notes-file "$NOTES"
             else
               gh release create "v$VN" PhonePilot.apk --target "$GITHUB_SHA" --title "Phone Pilot $VN" \
-                --notes "Install PhonePilot.apk on the phone (Android 11+). Updates install over earlier versions signed with the same key (0.13 and later)."
+                --notes "Install PhonePilot.apk on the phone (Android 11+). Updates install over earlier versions signed with the same key."
             fi
           fi
           echo "https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk"

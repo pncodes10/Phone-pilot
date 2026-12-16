@@ -173,8 +173,8 @@ Ask your agent things like:
   - **Always blocked**, listed on the same screen: no typing into password or PIN fields, password fields never read
     out (screen reads show `••••`, `get_text` refuses them), no control of Phone Pilot itself or of Android's
     Settings (including links and `package:` addresses that open it), no uninstalling (no tool uninstalls; the
-    uninstall confirmation is refused by its installer window name (any language) and the installer being open
-    without an install of ours running, and items labelled "Uninstall" by English wording; best effort), Play Protect
+    uninstall confirmation is refused by its installer window name or uninstall words in 14 languages, and so is any
+    tap or click on an item that says uninstall, whatever text, item number or coordinates the agent used; best effort), Play Protect
     warnings left to you, and popup closing that only taps close or decline words (Close, Not now, Skip, Got it and
     their translations in 13 other languages) and never allow, pay, install, delete, send, accept or sign-in buttons.
   - Refusals start with `Not an allowed app:`, `Action turned off:`, `Installing apps is turned off:`,

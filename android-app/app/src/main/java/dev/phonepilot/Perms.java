@@ -51,8 +51,10 @@ import java.util.TreeSet;
  *    the app behind them.
  * Always blocked, whatever the settings: Android's Settings and accessibility settings apps (settingsApp: known
  * packages, whatever answers the settings intents, and system apps named *.settings), including links and package:
- * URIs that open them; and uninstalling: the installer's uninstall confirmation and taps on items labelled
- * "Uninstall" (best effort, English). No tool can uninstall.
+ * URIs that open them; and uninstalling: the installer's uninstall confirmation (by its window class, or uninstall
+ * words in 14 languages) and every click or tap on a node that says uninstall (the node, what it holds, labels up to
+ * 6 levels above it, or a dialog-sized window that says so; plain Delete / Remove words in app stores and installers),
+ * by text, item number or coordinates (best effort). No tool can uninstall.
  *
  * DeviceTools.runLocked asks check() before every command. Every refusal starts with a stable prefix (see the
  * constants below), says nothing was done and says what to ask the user.
