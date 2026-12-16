@@ -50,6 +50,7 @@ jobs:
           # Environment secrets are not visible to this job. If this one is, it is still a repository secret, so any
           # workflow on any branch could read the release key. The value is only tested for emptiness, never printed.
           if [ -n "$PILOT_KEYSTORE_B64" ]; then
+            echo "Visible PILOT_KEYSTORE_B64 is ${#PILOT_KEYSTORE_B64} characters long (the value itself is never printed)."
             echo "::error::PILOT_KEYSTORE_B64 is still a repository secret. Move PILOT_KEYSTORE_B64 and PILOT_KEYSTORE_PASS into the 'release' environment (Settings > Environments > release) and delete the repository-level copies."
             exit 1
           fi
