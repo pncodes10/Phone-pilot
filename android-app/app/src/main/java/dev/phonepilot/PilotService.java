@@ -905,6 +905,12 @@ public class PilotService extends AccessibilityService {
 
     /** Click a node (or its nearest clickable parent), falling back to a finger tap at its centre. */
     Outcome clickNode(AccessibilityNodeInfo n, String what) {
+        // The one place every node click passes (tap_text, tap_id, dismiss, batch steps): never press an uninstall button.
+        if (Perms.uninstallNode(this, n)) {
+            Log.add("Refused a click: uninstall button.");
+            return Outcome.fail("Always blocked: Phone Pilot never uninstalls apps, so it doesn't tap \"Uninstall\" or answer an "
+                    + "uninstall confirmation. Nothing was done. If an app should be uninstalled, ask the user to do it themselves.");
+        }
         Rect b = new Rect();
         n.getBoundsInScreen(b);
         AccessibilityNodeInfo c = n;

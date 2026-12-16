@@ -664,13 +664,11 @@ final class Perms {
 
     /**
      * Whether a finger touch at (x, y) would press an uninstall button or answer an uninstall confirmation: the node
-     * under the point (or what it holds, or the labels of the few levels above it) says uninstall in any of the 14
-     * languages, or the point is in a dialog-sized window whose content does. Plain Delete / Remove words count only
-     * in app stores and installers.
+     * under the point is judged by uninstallNode; with no node there, a dialog-sized window whose content says uninstall
+     * counts. Plain Delete / Remove words count only in app stores and installers.
      */
     static boolean uninstallAt(PilotService svc, int x, int y) {
         try {
-            android.util.DisplayMetrics dm = svc.realMetrics();
             List<AccessibilityWindowInfo> ws = new ArrayList<>(svc.getWindows());
             Collections.sort(ws, new Comparator<AccessibilityWindowInfo>() {
                 @Override public int compare(AccessibilityWindowInfo a, AccessibilityWindowInfo b) { return b.getLayer() - a.getLayer(); }
@@ -681,19 +679,41 @@ final class Perms {
                 if (!wb.contains(x, y) || w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
                 AccessibilityNodeInfo root = w.getRoot();
                 if (root == null) return false;
-                String pkg = root.getPackageName() == null ? "" : root.getPackageName().toString();
-                boolean store = storeOrInstaller(pkg);
                 AccessibilityNodeInfo n = deepestAt(root, 0, x, y);
-                if (n != null) {
-                    if (mentionsUninstall(n, 0, store)) return true;
-                    AccessibilityNodeInfo p = n.getParent();
-                    for (int i = 0; p != null && i < 6; i++, p = p.getParent()) if (uninstallLabel(p, store)) return true;
-                }
-                boolean dialogSized = (long) wb.width() * wb.height() < 0.85 * dm.widthPixels * dm.heightPixels;
-                return dialogSized && mentionsUninstall(root, 0, false);
+                if (n != null) return uninstallNode(svc, n);
+                return dialogSized(svc, wb) && mentionsUninstall(root, 0, false);
             }
         } catch (Exception ignored) { }
         return false;
+    }
+
+    /**
+     * Whether pressing this node would press an uninstall button or answer an uninstall confirmation, whatever the
+     * agent asked for (a fragment of the label, an item number, a popup label): the node or what it holds says uninstall
+     * in any of the 14 languages (plain Delete / Remove words too in an app store or installer), or one of its labels
+     * up to 6 levels above does, or its window is dialog-sized and its content says uninstall.
+     */
+    static boolean uninstallNode(PilotService svc, AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        try {
+            String pkg = n.getPackageName() == null ? "" : n.getPackageName().toString();
+            boolean store = storeOrInstaller(pkg);
+            if (mentionsUninstall(n, 0, store)) return true;
+            AccessibilityNodeInfo p = n.getParent();
+            for (int i = 0; p != null && i < 6; i++, p = p.getParent()) if (uninstallLabel(p, store)) return true;
+            AccessibilityWindowInfo w = n.getWindow();
+            if (w == null) return false;
+            android.graphics.Rect wb = new android.graphics.Rect();
+            w.getBoundsInScreen(wb);
+            return dialogSized(svc, wb) && mentionsUninstall(w.getRoot(), 0, false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean dialogSized(PilotService svc, android.graphics.Rect wb) {
+        android.util.DisplayMetrics dm = svc.realMetrics();
+        return (long) wb.width() * wb.height() < 0.85 * dm.widthPixels * dm.heightPixels;
     }
 
     private static AccessibilityNodeInfo deepestAt(AccessibilityNodeInfo n, int depth, int x, int y) {
@@ -720,7 +740,7 @@ final class Perms {
         } else if (name.equals("tap_id") || name.equals("tap_element") || name.equals("long_press")) {
             AccessibilityNodeInfo n = svc.peekNode(in.optInt("id", in.optInt("index", -1)));
             if (n != null) hit = mentionsUninstall(n, 0, store);
-            if (!hit && (name.equals("long_press") || name.equals("tap")) && in.has("x") && in.has("y"))
+            if (!hit && name.equals("long_press") && in.has("x") && in.has("y"))
                 hit = uninstallAt(svc, in.optInt("x", -1), in.optInt("y", -1));
         } else if (name.equals("tap") && in.has("x") && in.has("y")) {
             hit = uninstallAt(svc, in.optInt("x", -1), in.optInt("y", -1));
