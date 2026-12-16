@@ -48,7 +48,7 @@ public final class RemoteServer {
     private static final int MAX_HEADER_BYTES = 32 * 1024;
     private static final long HEAD_DEADLINE_MS = 10_000;     // accept to the end of the headers, before authentication
     private static final long BODY_DEADLINE_MS = 60_000;     // a non-upload body, once the signature checked out
-    private static final int MAX_PER_PEER = 4;               // open connections from one address
+    private static final int MAX_PER_PEER = 8;               // unauthenticated connections from one address
     private static final long UPLOAD_DEADLINE_MS = 15 * 60_000;
     private static final int READ_TIMEOUT_MS = 30_000;
 
@@ -56,7 +56,7 @@ public final class RemoteServer {
     private volatile ServerSocket server;
     private volatile String token;
     private volatile byte[] key;
-    private final ExecutorService pool = new ThreadPoolExecutor(8, 8, 0L, TimeUnit.MILLISECONDS,
+    private final ExecutorService pool = new ThreadPoolExecutor(16, 16, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<Runnable>(16), new ThreadPoolExecutor.AbortPolicy());
     private final Map<String, Long> nonces = new LinkedHashMap<>();       // nonce -> time first seen (ms)
     private final Map<String, Integer> perPeer = new HashMap<>();         // address -> open connections
@@ -93,7 +93,7 @@ public final class RemoteServer {
                         try {
                             pool.execute(new Runnable() {
                                 @Override public void run() {
-                                    try { handle(s, accepted); } finally { leave(peer); }
+                                    handle(s, accepted, peer);
                                 }
                             });
                         } catch (RejectedExecutionException busy) {
@@ -178,7 +178,8 @@ public final class RemoteServer {
         @Override public int read(byte[] b, int off, int len) throws IOException { arm(); return in.read(b, off, len); }
     }
 
-    private void handle(Socket s, long accepted) {
+    private void handle(Socket s, long accepted, String peer) {
+        boolean counted = true;         // still counted against the per-peer cap (unauthenticated)
         byte[] k = key;
         String nonce = null;
         boolean authed = false;
@@ -233,6 +234,8 @@ public final class RemoteServer {
             }
             nonce = n;
             authed = true;
+            leave(peer);                  // the cap is for unauthenticated connections: a signed caller's parallel calls queue freely
+            counted = false;
             raw.setDeadlineIn(BODY_DEADLINE_MS);      // the longer deadlines apply only after the signature checks
             if (Pairing.tokenExpired(svc)) {      // 24 h after it was made (Pairing): no command runs
                 respond(s, 401, new JSONObject().put("error", Pairing.expiredMessage(true)).toString(), k, nonce);
@@ -285,6 +288,7 @@ public final class RemoteServer {
                 catch (Exception ignored) { }
             }
         } finally {
+            if (counted) leave(peer);
             try { s.close(); } catch (IOException ignored) { }
         }
     }
