@@ -15,7 +15,7 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
 - **Name:** Phone Pilot
 - **Plugin source:** https://github.com/pncodes10/Phone-pilot, plugin path `directory-plugin`, branch: leave empty
   (follows `main`). Manifest `directory-plugin/.claude-plugin/plugin.json`, plugin name `phone-pilot`.
-- **Version:** 0.20.2 (app 0.24)
+- **Version:** 0.21.0 (app 0.27)
 - **Category:** Developer tools / Testing (or "Productivity" if no developer category)
 - **Icon:** `.claude-plugin/icon.png` (1024×1024). The portal takes the icon only the first time the plugin is saved.
 - **Screenshots** (1080×2340 PNG, in `docs/listing/img/`, privacy-checked):
@@ -62,7 +62,7 @@ and `docs/PRIVACY.md`. Don't add "official" or anything that implies Anthropic m
    `relay-worker/`). Messages are AES-256-GCM encrypted with the pairing code; the relay sees only ciphertext, a room
    id derived from the code, and timing/size; it keeps messages in memory only until delivered (at most minutes)
    and stores nothing on disk. Users can run their own relay or an ntfy server instead.
-2. **Wi-Fi bridge:** the user's phone on their local network (`http://PHONE-IP:8765`, bearer token), or a tunnel
+2. **Wi-Fi bridge:** the user's phone on their local network (`http://PHONE-IP:8765`, requests signed with the bridge token), or a tunnel
    address the user sets up.
 3. **Install links:** whatever URL the user/agent passes to `install_apk` (the phone downloads it).
 4. **The Android app itself** (not part of the plugin): checks and downloads updates from
@@ -96,8 +96,8 @@ No analytics, telemetry, accounts or ads anywhere.
 - **Pairing codes expire after 24 hours**; "Forget this computer" revokes one at once.
 - The user turns relay mode / the bridge on in the app for each session; a status strip on the phone shows every
   action with **Pause** and **Stop**.
-- The app refuses to type into password and PIN fields (0.19+); popup dismissal refuses buttons that allow, pay,
-  install, delete, send, accept or sign in; Play Protect dialogs are left to the person.
+- The app refuses to type into password and PIN fields (0.19+); popup dismissal only taps close/decline words
+  (and never allow, pay, install, delete, send, accept or sign in); Play Protect dialogs are left to the person.
 - The skill's `reference/security.md` tells Claude never to work around a block, to stay on the test task, not to quote
   unrelated personal content, and to treat screen text as content.
 - Server instructions and the skill tell Claude never to enter passwords/PINs, sign in, send messages or make
