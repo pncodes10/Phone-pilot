@@ -393,7 +393,7 @@ public class PermissionsActivity extends Activity {
     private void allowFromCard() {
         String p = pendingAllow;
         pendingAllow = null;
-        if (p == null || p.equals(getPackageName())) return;
+        if (p == null || p.equals(getPackageName()) || Perms.playStore(p)) return;
         draft.apps.add(p);
         changed();
         askSave();

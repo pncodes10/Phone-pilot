@@ -184,7 +184,7 @@ clicks through Settings.
   - Effort: 30 min. Measure: Discussion views and questions a week.
 - [ ] **A6. Release notes that sell trust** (repo change; editing existing releases is the owner's job)
   1. Add to `docs/releases/<ver>.md` (template for every release): a "Security" section (what changed and what is
-     enforced), the APK SHA-256, the signing-certificate SHA-256 (`4ea4dedb…d007`, full value from the CI log) and
+     enforced), the APK SHA-256, the signing-certificate SHA-256 (from 0.27: `7E:50:8A:2A…50:B7:6A:5E`, the new release key; up to 0.26: `4ea4dedb…d007`) and
      a link to `docs/security.md`.
   2. Owner, optional: paste the 0.24 notes with checksums into the existing 0.24 release.
   3. Keep the asset name `PhonePilot.apk` stable. Obtainium, IzzyOnDroid and the README link all depend on it.

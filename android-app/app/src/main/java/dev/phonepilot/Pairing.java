@@ -111,6 +111,7 @@ final class Pairing {
         PilotService s = PilotService.get();
         if (s != null) {
             s.tools.cancelScript();
+            s.installer.cancel("Forget this computer was tapped.");
             s.panel.setPaused(false);
             s.panel.setTask("");
             s.panel.setPlan(new java.util.ArrayList<String>());

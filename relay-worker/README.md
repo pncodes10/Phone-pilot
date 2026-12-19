@@ -11,11 +11,18 @@ phonectl.py ──POST /ctl/<id>──▶  Worker (Durable Object)  ◀──GET
 ```
 
 - The room name `<id>` is a hash of the pairing key; every message is AES-256-GCM encrypted with the key, so the
-  Worker holds no secrets, needs no configuration, and cannot read or forge commands.
+  Worker holds no secrets and cannot read commands or answers or make up new ones. The direction (command or answer)
+  and the room are part of what GCM authenticates, the phone runs each command id once, and the controller accepts
+  only an answer to its own command: so a replayed command and a command reflected back as an "answer" are refused
+  by the endpoints. A relay operator (or anyone who knows a room id) can still drop, delay or block messages, and
+  can read the room's timing and size.
 - The phone polls over plain HTTPS (about every 20 s when idle, instantly when a command arrives), so it survives
   Wi-Fi/mobile changes. No WebSocket library is needed.
-- Each room (pairing code) is limited to 120 commands and 240 polls a minute; more get `429 relay busy`, so one user
-  can't use up a shared deployment's daily quota.
+- Each room (pairing code) is limited to 120 commands and 240 polls a minute; more get `429 relay busy`. Rooms are
+  free to create, so the quota is protected by a **per-client-address limit** (300 requests a minute) that runs
+  before a room is touched. That limit uses a Cloudflare Rate Limiting binding (`RATE_LIMITER` in `wrangler.toml`);
+  if the binding is missing the Worker still works but only the per-room limits apply, and it logs a warning once.
+  It slows one address down, not a distributed flood. POST bodies must send `Content-Length` and are capped at 8 MB.
 - Free plan: it uses a SQLite-backed Durable Object (the only kind the free plan allows). It is busy only while the
   phone's relay mode is switched on, and a test session of a few hundred commands is far below the daily limits
   (100,000 requests/day, 13,000 GB-s/day). Check Cloudflare's current limits before relying on this.

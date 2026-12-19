@@ -22,6 +22,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import secrets
 import shlex
 import subprocess
 import time
@@ -64,14 +65,21 @@ _BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 def _dump_ui() -> list[dict]:
     """Return a flat list of visible UI elements with centre coordinates."""
     xml = ""
+    # A private, unpredictable file under /data/local/tmp (not shared storage), removed right after it is read.
+    dump = f"/data/local/tmp/pp-{secrets.token_hex(8)}.xml"
     for _ in range(3):  # uiautomator occasionally fails while the UI is animating
         try:
-            _shell("uiautomator dump /sdcard/window_dump.xml", timeout=20)
-            xml = _shell("cat /sdcard/window_dump.xml")
+            _shell(f"uiautomator dump {dump}", timeout=20)
+            xml = _shell(f"cat {dump}")
             if "<hierarchy" in xml:
                 break
         except RuntimeError:
             time.sleep(0.5)
+        finally:
+            try:
+                _shell(f"rm -f {dump}")
+            except RuntimeError:
+                pass
     if "<hierarchy" not in xml:
         raise RuntimeError("Could not read the UI hierarchy (screen may be animating or secure).")
     xml = xml[xml.index("<?xml") if "<?xml" in xml else xml.index("<hierarchy"):]
@@ -274,9 +282,11 @@ def current_app() -> str:
 
 
 @mcp.tool()
-def install_apk(path_on_host: str) -> str:
-    """Install (or reinstall) an APK from the computer running this server."""
-    return _adb("install", "-r", "-g", path_on_host, timeout=300).strip()
+def install_apk(path_on_host: str, grant_permissions: bool = False) -> str:
+    """Install (or reinstall) an APK from the computer running this server. By default the app's runtime
+    permissions are left for the user to grant; set grant_permissions=true to grant them all at install (adb -g)."""
+    args = ["install", "-r"] + (["-g"] if grant_permissions else []) + [path_on_host]
+    return _adb(*args, timeout=300).strip()
 
 
 @mcp.tool()

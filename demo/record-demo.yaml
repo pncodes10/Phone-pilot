@@ -1,0 +1,35 @@
+# Demo capture: smiley, then cross, on the test phone's page 3, with a screenshot after every move.
+# Start from the layout demo/reset-page3.yaml makes. Phone Pilot 0.26+, Permissions > Home screen on.
+# The frames are stitched into a stop-motion clip (scripts made from demo/smiley-page3.yaml and demo/cross-page3.yaml).
+steps:
+- home
+- swipe: [950, 1260, 150, 1260]
+- {wait: 1}
+- screenshot
+- drag: {x1: 166, y1: 1404, x2: 166, y2: 1120, hold_ms: 2000, move_ms: 600, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 916, y1: 1404, x2: 916, y2: 1120, hold_ms: 2000, move_ms: 600, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 166, y1: 1686, x2: 416, y2: 552, hold_ms: 2000, move_ms: 900, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 666, y1: 1686, x2: 666, y2: 552, hold_ms: 2000, move_ms: 900, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 166, y1: 1120, x2: 166, y2: 836, hold_ms: 2000, move_ms: 600, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 666, y1: 552, x2: 666, y2: 836, hold_ms: 2000, move_ms: 600, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 666, y1: 1404, x2: 416, y2: 836, hold_ms: 2000, move_ms: 900, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 916, y1: 1120, x2: 416, y2: 1120, hold_ms: 2000, move_ms: 900, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
+- drag: {x1: 916, y1: 1686, x2: 416, y2: 1686, hold_ms: 2000, move_ms: 900, drop_ms: 400}
+- {wait: 0.5}
+- screenshot
