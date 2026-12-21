@@ -104,11 +104,28 @@ Installs on your phone happen only after your yes at the time.
 5. Optional: redeploy the relay worker with the `RATE_LIMITER` binding.
 6. On the phone: uninstall the test build and install the released 0.27 (different key again), then set it up once more.
 
-## Results
+## Results (21 Dec 2026, relay mode, phonectl 0.21.0 from this commit)
+
+The owner asked not to have Phone Pilot drive its own screens, so checks that need Phone Pilot's own app or the
+owner's hands were not run.
 
 | # | Result | Notes |
 |---|--------|-------|
-| A1–A9 | | |
-| B1–B13 | | |
-| C1–C9 | | |
-| D1–D3 | | |
+| A5 | PASS | Relay pairing works with 0.21.0 |
+| A6 | PASS | v0.26 phonectl refused: "needs a newer phonectl", nothing done |
+| A7 | PASS | Wrong key reaches no phone (relay 503) |
+| A1-A4, A8, A9 | NOT RUN | Owner's hands (install done by owner) |
+| B1 | PASS | Claude Duet (off) in front: refused, "Let the agent control...?" card shown |
+| B3 | PASS (part) | Quick settings open with Notifications off: refused |
+| B9 | PASS | Home screen with Home screen off: refused |
+| B other | NOT RUN | Need owner's hands or Phone Pilot's own screens |
+| C8 | PASS | `pairing:` in a script ignored |
+| C9 | PASS | `.txt` refused before sending; check_upload_guard passes |
+| C1-C7 | NOT RUN | Installs need the owner's yes; C7 is Phone Pilot's own screen |
+| D2 | PASS | launch, tap, tap_id, scroll, swipe, type, back, screenshot, wait_gone, get_text all worked |
+
+Found while testing:
+- `phonectl run --out-dir DIR` does not create DIR, so the failing screen is not saved ("No such file or directory").
+- `scroll_to` twice said "not found, reached the end of the list" for items that were on the list (Storage Planner
+  Settings: "Train on this phone", "Export my plan decisions (CSV)").
+- The "Let the agent control <app>?" card sits over the app under test and blocks scrolls until the owner answers it.
