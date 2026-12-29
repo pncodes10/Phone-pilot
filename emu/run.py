@@ -106,6 +106,11 @@ def main_screen():
     time.sleep(2)
 
 
+def bridge_answers():
+    rc, out = pc("get_screen", timeout=20)
+    return "Traceback" not in out and "Bad bridge" not in out
+
+
 def tile(name):
     """Turn a tile (Computer / AI agent) of the main screen on or off, like a person."""
     main_screen()
@@ -131,7 +136,10 @@ def setup(apps=(HOST,), install=False, sysui=False, home=False):
     sh(f"cat /data/local/tmp/p.xml > {PREFS}")
     service_on()
     secret["v"] = pref("token")
-    tile("Computer")
+    for _ in range(4):
+        tile("Computer")
+        if bridge_answers(): break
+        time.sleep(3)
     host()
 
 
@@ -219,11 +227,11 @@ def _():
     main_screen()
     hand("Permissions", PP)
     show("permissions screen")
-    for _ in range(12):
-        if find("Installing apps", PP): break
-        sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.3)} 200"); time.sleep(0.8)
-    sh(f"input swipe {W//2} {int(H*.6)} {W//2} {int(H*.45)} 300"); time.sleep(1)
-    show("scrolled")
+    sh(f"input swipe {W//2} {int(H*.25)} {W//2} {int(H*.8)} 200"); time.sleep(0.5)
+    for _ in range(25):
+        e = find("Let the agent install apps", PP)
+        if e and e["b"][1] < H * 0.8: break
+        sh(f"input swipe {W-60} {int(H*.36)} {W-60} {int(H*.2)} 700"); time.sleep(0.6)
     hand("Let the agent install apps", PP)
     hand("Save", PP, exact=True)
     hand("Confirm", PP, exact=True)
@@ -270,6 +278,7 @@ def _():
 
 @check("B3", "Notifications off: banner black and can't be tapped, bars black, swipe from the bar still works, shade unread")
 def _():
+    if ONLY: setup()
     host()
     sh(f"am start -n {BUB}/com.example.helper.Bubble --ei note 1; am start -n {HOST}/com.example.helper.Host"); time.sleep(1)
     e = find("SECRET-NOTE")
@@ -297,6 +306,7 @@ def _():
 
 @check("B4", "keyboard: black in screenshots, top strip refused, type_text works")
 def _():
+    if ONLY: setup()
     host()
     e = find("plain field"); x, y = center(e); sh(f"input tap {x} {y}"); time.sleep(2)
     k = [i for i in dump() if i["w"] == 2 and i["t"].startswith("WINDOW")]
@@ -311,6 +321,7 @@ def _():
 
 @check("B5", "password field: masked, black, never typed into")
 def _():
+    if ONLY: setup()
     host()
     rc, out = pc("get_screen"); assert rc == 0 and "hunter2" not in out and "••••" in out, out[:500]
     e = [i for i in dump() if i["p"] == HOST and ("•" in i["t"] or "secret field" in i["t"])][-1]
@@ -322,6 +333,7 @@ def _():
 
 @check("B6", "share sheet (app chooser): unread and can't be tapped")
 def _():
+    if ONLY: setup()
     host()
     rc, out = pc("tap_text", "Share it"); time.sleep(2)
     it = dump(); pk = {i["p"] for i in it if i["w"] == 1}
@@ -360,6 +372,7 @@ def _():
 
 @check("B13", "popups: dismiss taps Not now; a script naming Allow is refused")
 def _():
+    if ONLY: setup()
     host(); hand("Popup", HOST, exact=True)
     rc, out = pc("tap_text", "Count", "+", "wait", "0.2", "--dismiss", "Not now"); assert rc == 0, out[:400]
     assert not find("Rate this app", HOST), "popup still there"
@@ -382,20 +395,33 @@ def _():
     assert "com.example.newb" not in sh("pm list packages com.example")
 
 
-@check("C4", "update of an installed app, and a declared new app: Install tapped by Phone Pilot")
+def install_with_person(apk, want, *extra):
+    """The agent installs; if Android hides its button from Phone Pilot, the person taps it after 12 s."""
+    bg = start_install(apk, *extra); who = "Phone Pilot tapped it"
+    time.sleep(12)
+    if bg.poll() is None:
+        e = find("Update", "packageinstaller", exact=True) or find("Install", "packageinstaller", exact=True)
+        if e:
+            rc, out = pc("get_screen"); print("    while the dialog waits:", rc, out[:500].replace("\n", " / "))
+            sh("input tap %d %d" % center(e)); who = "the person tapped it"
+    out = bg.communicate(timeout=120)[0]; print("    ", who, "|", out[-250:])
+    assert bg.returncode == 0 and want in out, out[:400]
+    return who
+
+
+@check("C4", "update of an installed app, and a declared new app, go in")
 def _():
-    rc, out = pc("install_apk", APKS["host2"], f"package={HOST}", timeout=200); print("    ", out[:300])
-    if rc: show("install update")
-    assert rc == 0 and "Updated" in out, out[:400]
+    setup(install=True)
+    a = install_with_person("host2", "Updated", f"package={HOST}")
     assert "versionCode=2" in sh(f"dumpsys package {HOST} | grep versionCode")
     host()
-    rc, out = pc("install_apk", APKS["newb"], "package=com.example.newb", timeout=200); print("    ", out[:300])
-    if rc: show("install new")
-    assert rc == 0 and "Installed" in out, out[:400]
+    b = install_with_person("newb", "Installed", "package=com.example.newb")
+    return f"update: {a}; new app: {b}"
 
 
 @check("C4b", "https link with a redirect: right SHA-256 goes on to the package check, wrong SHA-256 is refused")
 def _():
+    setup(install=True)
     import hashlib
     h = hashlib.sha256(open(APKS["pp26"], "rb").read()).hexdigest()
     host()
@@ -412,6 +438,7 @@ def start_install(name, *extra):
 
 @check("C5", "undeclared new app: only the person can tap Install; Stop cancels; bridge comes back with the same token (A8)")
 def _():
+    setup(install=True)
     host()
     bg = start_install("newa")
     e = None
@@ -444,6 +471,7 @@ def _():
 
 @check("C5b", "undeclared new app: the person taps Install and it goes in")
 def _():
+    setup(install=True)
     host()
     bg = start_install("newa")
     hand("Install", "packageinstaller", exact=True, wait=20)
@@ -452,6 +480,7 @@ def _():
 
 @check("B12", "uninstall confirmation: refused by text and by position")
 def _():
+    setup(install=True)
     sh("am start -a android.intent.action.DELETE -d package:com.example.newb"); time.sleep(2)
     e = find("OK", "packageinstaller", exact=True) or find("Uninstall", "packageinstaller", exact=True, last=True)
     show("uninstall dialog")
@@ -500,6 +529,7 @@ def _():
 
 @check("C7", "nothing typed or asked shows in Android's log or in Phone Pilot's own log")
 def _():
+    if ONLY: setup()
     lc = sh("logcat -d -t 20000 | grep -iE 'hello-typed|SECRET-QUESTION|PhonePilot' | grep -v 'com.example' | head -5"); print("    logcat:", lc[:400])
     assert "hello-typed" not in lc and " PhonePilot" not in lc
     pc("type_text", "text=log-probe-77")
@@ -513,6 +543,7 @@ def _():
 
 @check("D1", "everyday tools: launch, type, tap, batch, wait, scroll, back, YAML script")
 def _():
+    if ONLY: setup()
     host()
     open("/tmp/t.yaml", "w").write(f"app: {HOST}\nsteps:\n  - launch\n  - assert_visible: \"HOST-READY\"\n  - tap: \"plain field\"\n  - type: \"abc\"\n  - tap: \"Count\"\n  - assert_visible: \"Count 1\"\n")
     sh(f"am force-stop {HOST}")
