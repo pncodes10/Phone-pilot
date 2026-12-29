@@ -121,9 +121,13 @@ def tile(name):
     time.sleep(1)
 
 
+def close_installer():
+    sh("am force-stop com.google.android.packageinstaller; am force-stop com.android.packageinstaller"); time.sleep(1)
+
+
 def setup(apps=(HOST,), install=False, sysui=False, home=False):
     """Fresh start with these permissions (written as root; saving them by hand is its own check) and the bridge on."""
-    sh(f"am force-stop {PP}")
+    sh(f"am force-stop {PP}"); close_installer()
     root = prefs()
     for e in list(root):
         if e.get("name") in ("allowedApps", "installApps", "systemInterface", "homeScreen"): root.remove(e)
@@ -182,6 +186,7 @@ def check(cid, title):
         if ONLY and cid not in ONLY: return
         print(f"\n=== {cid} {title}", flush=True)
         t = time.time()
+        sh("cmd statusbar collapse")
         try:
             note = f() or ""
             results.append((cid, "PASS", title, note))
@@ -280,7 +285,7 @@ def _():
 def _():
     if ONLY: setup()
     host()
-    sh(f"am start -n {BUB}/com.example.helper.Bubble --ei note 1; am start -n {HOST}/com.example.helper.Host"); time.sleep(1)
+    sh(f"am start -n {BUB}/com.example.helper.Bubble --ei note 1; sleep 0.8; am start -n {HOST}/com.example.helper.Host"); time.sleep(0.6)
     e = find("SECRET-NOTE")
     if e:
         x, y = center(e)
@@ -395,6 +400,12 @@ def _():
     assert "com.example.newb" not in sh("pm list packages com.example")
 
 
+def start_install(name, *extra):
+    """The agent starts an install and waits for its answer, while the person looks at the phone."""
+    env = dict(os.environ, PHONE_PAIRING=f"bridge:http://127.0.0.1:8765#{secret['v']}")
+    return subprocess.Popen([sys.executable, CTL[0], "install_apk", APKS[name], *extra], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
 def install_with_person(apk, want, *extra):
     """The agent installs; if Android hides its button from Phone Pilot, the person taps it after 12 s."""
     bg = start_install(apk, *extra); who = "Phone Pilot tapped it"
@@ -430,43 +441,39 @@ def _():
     refused(*pc("install_apk", "https://github.com/pncodes10/Phone-pilot/releases/download/v0.26/PhonePilot.apk", "sha256=" + "1" * 64, timeout=200), "SHA-256")
 
 
-def start_install(name, *extra):
-    """The agent starts an install and waits for its answer, while the person looks at the phone."""
-    env = dict(os.environ, PHONE_PAIRING=f"bridge:http://127.0.0.1:8765#{secret['v']}")
-    return subprocess.Popen([sys.executable, CTL[0], "install_apk", APKS[name], *extra], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-
-
-@check("C5", "undeclared new app: only the person can tap Install; Stop cancels; bridge comes back with the same token (A8)")
+@check("C5", "undeclared new app: the agent can't tap Install; Forget this computer cancels it; the old token stops working")
 def _():
     setup(install=True)
-    host()
-    bg = start_install("newa")
-    e = None
+    bg = start_install("newa"); e = None
     for _ in range(10):
         time.sleep(1.5); e = find("Install", "packageinstaller", exact=True)
         if e: break
-    if not e: show("no install dialog"); print("    ", bg.poll(), bg.stdout.read()[:400] if bg.poll() is not None else "still waiting")
     assert e, "no install dialog"
     refused(*pc("tap_text", "Install"))
     x, y = center(e); refused(*pc("tap", f"x={x}", f"y={y}"))
-    it = dump(); strip = [i for i in it if i["p"] == PP and i["w"] == 4]
-    print("    strip:", [(i["t"], i["b"]) for i in strip][:12])
-    stop = next((i for i in strip if "Stop" in i["t"] or "■" in i["t"]), None)
-    if not stop and strip:
-        b = strip[-1]["b"]; sh("input tap %d %d" % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(1.5)
-        stop = find("Stop", PP)
-    if not stop: show("no Stop")
-    assert stop, "no Stop on the strip"
-    sh("input tap %d %d" % center(stop)); time.sleep(3)
-    rc, out = pc("get_screen", timeout=30); assert rc != 0, "the bridge still answers after Stop"
-    e = find("Install", "packageinstaller", exact=True); left = bool(e)
-    if e: hand("Install", "packageinstaller", exact=True); time.sleep(3)
-    inst = "com.example.newa" in sh("pm list packages com.example")
-    sh("input keyevent 4")
+    main_screen(); hand("Forget this computer", PP); time.sleep(1); show("after Forget")
+    for t in ("Forget", "Yes", "OK"):
+        f = find(t, PP, exact=True)
+        if f: sh("input tap %d %d" % center(f)); time.sleep(1.5); break
+    out = ""
+    try: out = bg.communicate(timeout=30)[0]
+    except subprocess.TimeoutExpired: bg.kill()
+    print("    the agent's answer:", out[-300:])
+    refused(*pc("get_screen"))
+    e = find("Install", "packageinstaller", exact=True)
+    if e: sh("input tap %d %d" % center(e)); time.sleep(4)
+    assert "com.example.newa" not in sh("pm list packages com.example"), "the app got installed after Forget"
+    return "Android's dialog was still there, but its Install did nothing" if e else "dialog gone"
+
+
+@check("STOP", "Stop on the strip ends the session; started again, the same pairing works (A8)")
+def _():
+    setup(); pc("get_screen"); time.sleep(0.5)
+    it = [i for i in dump() if i["p"] == PP and i["w"] == 4]; print("    strip:", [(i["t"], i["b"]) for i in it])
+    b = next(i for i in it if i["t"] == "\u25a0"); sh("input tap %d %d" % center(b)); time.sleep(2)
+    assert not bridge_answers(), "still answers after Stop"
     tile("Computer"); host()
-    rc, out = pc("get_screen"); assert rc == 0 and "HOST-READY" in out, "after Stop and start: " + out[:300]
-    assert not inst, "the app got installed after Stop"
-    return "Android's own dialog stayed on screen, but its Install did nothing" if left else "dialog closed"
+    rc, out = pc("get_screen"); assert rc == 0 and "HOST-READY" in out, out[:300]
 
 
 @check("C5b", "undeclared new app: the person taps Install and it goes in")
