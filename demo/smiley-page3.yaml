@@ -1,0 +1,22 @@
+# Home-screen smiley demo (Phone Pilot 0.26+, Permissions > Home screen on).
+# Made for the test phone's page 3 (One UI Home, 4 x 6 grid, 1080 x 2340), starting from:
+#   row 5: Gaming Hub, Store, Assistant, Play Store     row 6: Camera, -, Phone, Messages
+# Result (rows 2-5; row 1 is in the top zone where drops are refused):
+#   row 2: -, Camera, Phone, -          (eyes)
+#   row 4: Gaming Hub, -, -, Play Store (mouth corners)
+#   row 5: -, Store, Assistant, -       (bottom of the smile)
+# Messages stays at the bottom right. Cell centres: x 166 416 666 916, y 552 836 1120 1404 1686.
+steps:
+  - home                                    # default page (2)
+  - swipe: [950, 1260, 150, 1260]           # to page 3
+  - wait: 1
+  - screenshot
+  - drag: {x1: 166, y1: 1404, x2: 166, y2: 1120, hold_ms: 2000, move_ms: 600, drop_ms: 400}   # Gaming Hub up: left corner
+  - wait: 1
+  - drag: {x1: 916, y1: 1404, x2: 916, y2: 1120, hold_ms: 2000, move_ms: 600, drop_ms: 400}   # Play Store up: right corner
+  - wait: 1
+  - drag: {x1: 166, y1: 1686, x2: 416, y2: 552, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Camera: left eye
+  - wait: 1
+  - drag: {x1: 666, y1: 1686, x2: 666, y2: 552, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Phone: right eye
+  - wait: 1
+  - screenshot

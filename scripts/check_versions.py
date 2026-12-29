@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check that the plugin, marketplace entry, PyPI package, MCP Registry entry and MCP server share one version.
+"""Check that the plugin, marketplace entry, PyPI package, MCP Registry entry and MCP server share one version,
+and that server.json's title and description fit the MCP Registry's limit (its publish step refuses longer ones).
 
 The Android app (android-app/app/build.gradle) is versioned on its own and only printed for reference.
 Prints every version found and exits 1 if they differ.
@@ -26,4 +27,8 @@ print(f"{app.group(1) if app else '?':10} android-app (app version, for referenc
 if len(set(found.values())) != 1 or None in found.values():
     print("FAIL: versions differ", file=sys.stderr)
     sys.exit(1)
+for field in ("title", "description"):      # server.schema.json: maxLength 100
+    if len(server.get(field, "")) > 100:
+        print(f"FAIL: server.json {field} is {len(server[field])} characters; the MCP Registry allows 100", file=sys.stderr)
+        sys.exit(1)
 print("OK")

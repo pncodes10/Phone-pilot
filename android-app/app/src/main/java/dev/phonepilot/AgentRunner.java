@@ -76,7 +76,7 @@ public final class AgentRunner {
                     svc.hideOverlay();
                     thread = null;
                 }
-                Log.add("Finished: " + report);
+                Log.add("Finished (report of " + report.length() + " characters).");
                 if (listener != null) listener.onFinished(report);
             }
         }, "claude-agent");
@@ -88,7 +88,7 @@ public final class AgentRunner {
         DeviceTools tools = svc.tools;
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "user").put("content", task));
-        Log.add("Task: " + task);
+        Log.add("Task started (" + task.length() + " characters).");
         svc.showOverlay("Agent: starting…");
         boolean useBetas = true;
         int retries = 0;
@@ -144,13 +144,14 @@ public final class AgentRunner {
                     String name = block.getString("name");
                     JSONObject input = block.optJSONObject("input");
                     if (input == null) input = new JSONObject();
-                    Log.add("Step " + step + ": " + name + " " + input);
+                    Log.add("Step " + step + ": " + name + " " + Log.keys(input));
                     svc.showOverlay("On-phone agent, step " + step);
                     // Paused from the status strip: wait here (no tunnel limits on the phone itself).
                     while (svc.panel.paused() && !stopRequested) svc.panel.awaitResume(1000);
                     if (stopRequested) return "Stopped by you.";
                     DeviceTools.Result res = tools.run(name, input);
-                    Log.add("  → " + shorten(res.text));
+                    Log.add("  → " + (res.isError ? "error" : "ok") + ", " + (res.text == null ? 0 : res.text.length()) + " characters"
+                            + (res.jpeg != null ? " and a screenshot" : ""));
                     JSONObject tr = new JSONObject();
                     tr.put("type", "tool_result");
                     tr.put("tool_use_id", block.getString("id"));
@@ -159,7 +160,7 @@ public final class AgentRunner {
                     results.put(tr);
                 }
             }
-            if (said.length() > 0) Log.add("Agent: " + said);
+            if (said.length() > 0) Log.add("Agent replied (" + said.length() + " characters).");
 
             if ("refusal".equals(stop)) return "The agent declined this task. " + said;
             if (results.length() == 0) {

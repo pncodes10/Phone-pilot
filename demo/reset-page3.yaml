@@ -1,0 +1,23 @@
+# Puts the test phone's page 3 back to the smiley's starting layout, from the cross (demo/cross-page3.yaml).
+# Phone Pilot 0.26+, Permissions > Home screen on. 4 x 6 grid, 1080 x 2340.
+# From:  row 2: -, Camera, -, -   row 3: Gaming Hub, Assistant, Phone, -   row 4: -, Play Store, -, -
+#        row 5: -, Store, -, -    row 6: -, Messages, -, -
+# To:    row 5: Gaming Hub, Store, Assistant, Play Store   row 6: Camera, -, Phone, Messages
+# Order avoids dropping on (or crossing) an occupied cell. Cell centres: x 166 416 666 916, y 552 836 1120 1404 1686.
+steps:
+  - home
+  - swipe: [950, 1260, 150, 1260]           # to page 3
+  - wait: 1
+  - drag: {x1: 416, y1: 1686, x2: 916, y2: 1686, hold_ms: 2000, move_ms: 900, drop_ms: 400}   # Messages
+  - wait: 1
+  - drag: {x1: 666, y1: 836, x2: 666, y2: 1686, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Phone
+  - wait: 1
+  - drag: {x1: 416, y1: 1120, x2: 916, y2: 1404, hold_ms: 2000, move_ms: 900, drop_ms: 400}   # Play Store
+  - wait: 1
+  - drag: {x1: 416, y1: 836, x2: 666, y2: 1404, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Assistant
+  - wait: 1
+  - drag: {x1: 416, y1: 552, x2: 166, y2: 1686, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Camera
+  - wait: 1
+  - drag: {x1: 166, y1: 836, x2: 166, y2: 1404, hold_ms: 2000, move_ms: 900, drop_ms: 400}    # Gaming Hub
+  - wait: 1
+  - screenshot

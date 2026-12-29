@@ -216,6 +216,14 @@ final class Updater {
                     if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                         Intent confirm = in.getParcelableExtra(Intent.EXTRA_INTENT);
                         if (confirm != null) {
+                            if (!Installer.trustedInstallerIntent(ctx, confirm)) {     // only ever open Android's own installer
+                                try { ctx.unregisterReceiver(this); } catch (Exception ignored) { }
+                                try { ctx.getPackageManager().getPackageInstaller().abandonSession(id); } catch (Exception ignored) { }
+                                state = "ready";
+                                detail = "Update stopped: Android's install prompt was not the system package installer.";
+                                Log.add(detail);
+                                return;
+                            }
                             confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             try { ctx.startActivity(confirm); } catch (Exception ignored) { }
                         }
@@ -235,10 +243,9 @@ final class Updater {
                     }
                 }
             };
-            IntentFilter flt = new IntentFilter(ACTION);
-            if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, flt, Context.RECEIVER_NOT_EXPORTED);
-            else c.registerReceiver(r, flt);
-            Intent cb = new Intent(ACTION).setPackage(c.getPackageName());
+            String action = ACTION + "." + Installer.randomSuffix();       // not guessable by other apps
+            Installer.registerInternal(c, r, new IntentFilter(action));
+            Intent cb = new Intent(action).setPackage(c.getPackageName());
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             s.commit(PendingIntent.getBroadcast(c, id, cb, flags).getIntentSender());
         } catch (Exception e) {

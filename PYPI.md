@@ -9,7 +9,8 @@ through and test the apps you build. No USB cable, ADB or root: the phone runs t
 ## Set up
 
 1. Install the [newest `PhonePilot.apk`](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk)
-   on the phone, open it, and turn on its accessibility service.
+   on the phone, open it, and turn on its accessibility service. This package (0.21.0 or newer) needs app 0.27 or newer.
+   Coming from app 0.26 or older? Uninstall it first: 0.27 has a new signing key and can't install over it (needed once).
 2. Either turn on **AI agent** (relay mode, works from anywhere) and tap **Share** to get the pairing code
    (`phonepilot:cf:https://...#KEY`), or turn on **Computer** (the Wi-Fi
    bridge) and copy the address it shows (`bridge:http://192.168.1.23:8765#TOKEN`).

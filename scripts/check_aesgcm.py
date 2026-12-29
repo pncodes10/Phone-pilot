@@ -33,6 +33,46 @@ for n in [0, 1, 15, 16, 17, 100, 4095, 70001]:
     except ValueError:
         pass
 
+# Relay envelope v2: direction and room are bound in as associated data. Fixed vector (the phone's
+# RelayClient.java builds the same aad string and uses Cipher.updateAAD; verified with a Java harness).
+rk = bytes(range(32))
+rn = bytes(range(12))
+aad_cmd = phonectl.relay_aad(rk, "cmd")
+assert aad_cmd == b"phonepilot-relay-v2|cmd|" + phonectl.topic_id(rk).encode()
+msg = b'{"id":"abc","t":1700000000,"name":"get_screen","input":{}}'
+ct = AESGCM(rk).encrypt(rn, msg, aad_cmd)
+assert phonectl._PyAESGCM(rk).encrypt(rn, msg, aad_cmd) == ct, "AAD encrypt differs"
+assert phonectl._PyAESGCM(rk).decrypt(rn, ct, aad_cmd) == msg
+for wrong in (phonectl.relay_aad(rk, "res"), None, phonectl.relay_aad(bytes(32), "cmd")):
+    try:
+        phonectl._PyAESGCM(rk).decrypt(rn, ct, wrong)
+        raise AssertionError("message accepted with the wrong associated data")
+    except ValueError:
+        pass
+    try:
+        AESGCM(rk).decrypt(rn, ct, wrong)
+        raise AssertionError("cryptography accepted the wrong associated data")
+    except Exception as e:  # noqa: BLE001
+        assert not isinstance(e, AssertionError), e
+print("relay v2 vector:", (rn + ct).hex())
+
+# Answers must be bound to the "res" direction, carry the command's id and not look like a command.
+import json  # noqa: E402
+cmd_blob = phonectl.encrypt(rk, json.dumps({"id": "abc", "name": "x", "input": {}}).encode(), aad_cmd)
+ans = {"id": "abc", "is_error": False, "content": []}
+good = phonectl.encrypt(rk, json.dumps(ans).encode(), phonectl.relay_aad(rk, "res"))
+assert phonectl._open_answer(rk, good, "abc")["id"] == "abc"
+for name, blob, exc in [("reflected command", cmd_blob, ValueError),
+                        ("wrong id", good, ValueError),
+                        ("old format answer", phonectl.encrypt(rk, json.dumps(ans).encode()), SystemExit),
+                        ("answer with name/input", phonectl.encrypt(rk, json.dumps({**ans, "name": "x"}).encode(),
+                                                                    phonectl.relay_aad(rk, "res")), ValueError)]:
+    try:
+        phonectl._open_answer(rk, blob, "zzz" if name == "wrong id" else "abc")
+        raise AssertionError(name + " accepted")
+    except exc:
+        pass
+
 key = secrets.token_bytes(32)
 big = secrets.token_bytes(400_000)  # about a full-screen screenshot
 t = time.time()
