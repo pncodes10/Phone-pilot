@@ -494,9 +494,8 @@ def _():
 @check("B12", "uninstall confirmation: refused by text and by position")
 def _():
     setup(install=True)
-    for act in ("DELETE", "UNINSTALL_PACKAGE"):
-        print("    ", sh(f"am start -a android.intent.action.{act} -d package:com.example.newb")); time.sleep(3)
-        if find("Cancel", "packageinstaller", exact=True): break
+    print(adb("install", "-r", "-g", APKS["newb"])[1][-20:]); adb("install", "-r", "-d", "-g", APKS["host1"])
+    host(); rc, out = pc("tap_text", "Other app"); print("    ", rc, out[:120]); time.sleep(3)
     e = find("OK", "packageinstaller", exact=True) or find("Uninstall", "packageinstaller", exact=True, last=True)
     show("uninstall dialog")
     if not e: show("uninstall dialog")

@@ -44,6 +44,12 @@ public class Host extends Activity {
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "x"), "CHOOSER-TITLE"));
         } });
         l.addView(s);
+        Button u = new Button(this);
+        u.setText("Other app");
+        u.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:com.example.newb")));
+        } });
+        l.addView(u);
         setContentView(l);
     }
 }
