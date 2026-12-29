@@ -3,6 +3,7 @@ name: emulator checks
 on:
   push:
     branches: ["claude/emulator-checks-0.27"]
+concurrency: { group: emu, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
