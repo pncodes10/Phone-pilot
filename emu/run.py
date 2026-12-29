@@ -88,15 +88,18 @@ def pref(name):
 
 
 def service_on():
-    sh(f"settings put secure enabled_accessibility_services {SVC}; settings put secure accessibility_enabled 1")
-    for _ in range(20):
-        if re.search(r"Bound services:\{.*Phone Pilot|Service\[label=Phone Pilot", sh("dumpsys accessibility")): break
-        time.sleep(0.5)
-    time.sleep(1.5)
+    for attempt in range(4):
+        sh("settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0"); time.sleep(1)
+        sh(f"settings put secure enabled_accessibility_services {SVC}; settings put secure accessibility_enabled 1")
+        for _ in range(12):
+            time.sleep(0.5)
+            if re.search(r"Service\[label=Phone Pilot", sh("dumpsys accessibility")): time.sleep(1.5); return
+        print("    service not bound yet, trying again")
+    print(sh("dumpsys accessibility | head -30"))
 
 
 def main_screen():
-    sh(f"am start -n {PP}/.MainActivity")
+    sh(f"am start -f 0x14008000 -n {PP}/.MainActivity")
     time.sleep(2)
 
 
@@ -149,12 +152,13 @@ def dark(img, b):
     """Mean brightness of these screen bounds in the picture."""
     fx, fy = img.width / W, img.height / H
     c = img.crop((int(b[0] * fx) + 3, int(b[1] * fy) + 3, int(b[2] * fx) - 3, int(b[3] * fy) - 3))
-    d = list(c.getdata())
+    d = c.tobytes()
     return sum(d) / len(d)
 
 
 def refused(rc, out, *words):
     assert rc != 0, "was NOT refused: " + out[:300]
+    assert "Traceback" not in out, "no answer from the phone: " + out[-200:]
     for w in words: assert w.lower() in out.lower(), f"refused, but without {w!r}: {out[:300]}"
     print("    refused:", out.splitlines()[0][:200])
 
@@ -195,7 +199,7 @@ def _():
 @check("A1", "clean install of 0.27, service on, app opens")
 def _():
     print(adb("install", "-g", APKS["pp27"])[1][-80:])
-    sh(f"appops set {PP} REQUEST_INSTALL_PACKAGES allow")
+    sh(f"appops set {PP} REQUEST_INSTALL_PACKAGES allow; appops set --uid {PP} REQUEST_INSTALL_PACKAGES allow")
     service_on(); main_screen()
     assert pref("token"), "no token made"
     show("main screen")
@@ -208,6 +212,11 @@ def _():
     main_screen()
     hand("Permissions", PP)
     show("permissions screen")
+    for _ in range(12):
+        if find("Installing apps", PP): break
+        sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.3)} 200"); time.sleep(0.8)
+    sh(f"input swipe {W//2} {int(H*.6)} {W//2} {int(H*.45)} 300"); time.sleep(1)
+    show("scrolled")
     hand("Installing apps", PP)
     hand("Save", PP, exact=True)
     hand("Confirm", PP, exact=True)
@@ -233,6 +242,7 @@ def _():
     refused(*pc("screenshot"))
     hand("Not now", PP, exact=True)
     assert not find("Let the agent control", PP), "card still there"
+    sh(f"am force-stop {BUB}")
     host()
     rc, out = pc("get_screen"); assert rc == 0, out[:300]
 
@@ -240,13 +250,13 @@ def _():
 @check("B2", "floating window of an app that is off: unread, black, can't be tapped; the app behind still works")
 def _():
     sh(f"am start -n {BUB}/com.example.helper.Bubble --ei bubble 1"); time.sleep(2); host()
-    e = find("SECRET-BUBBLE"); assert e, "bubble not drawn"
+    e = find("SECRET-BUBBLE", BUB); assert e, "bubble not drawn"
     rc, out = pc("get_screen"); assert rc == 0 and "SECRET" not in out, out[:400]
     im = shot(); m = dark(im, e["b"]); assert m < 6, f"bubble visible in the screenshot, brightness {m:.0f}"
     x, y = center(e)
     refused(*pc("tap", f"x={x}", f"y={y}"), "covered")
     refused(*pc("tap_text", "SECRET-BUBBLE"))
-    assert "taps=0" in find("SECRET-BUBBLE")["t"]
+    assert "taps=0" in find("SECRET-BUBBLE", BUB)["t"], "the bubble was tapped"
     rc, out = pc("tap_text", "Count"); assert rc == 0 and "Count 1" in out, out[:300]
     sh(f"am force-stop {BUB}")
 
@@ -254,7 +264,7 @@ def _():
 @check("B3", "Notifications off: banner black and can't be tapped, bars black, swipe from the bar still works, shade unread")
 def _():
     host()
-    sh(f"am start -n {BUB}/com.example.helper.Bubble --ei note 1"); time.sleep(1.5)
+    sh(f"am start -n {BUB}/com.example.helper.Bubble --ei note 1; am start -n {HOST}/com.example.helper.Host"); time.sleep(1)
     e = find("SECRET-NOTE")
     if e:
         x, y = center(e)
@@ -421,6 +431,7 @@ def _():
 def _():
     sh("am start -a android.intent.action.DELETE -d package:com.example.newa"); time.sleep(2)
     e = find("OK", "packageinstaller", exact=True) or find("Uninstall", "packageinstaller", exact=True, last=True)
+    show("uninstall dialog")
     if not e: show("uninstall dialog")
     x, y = center(e)
     refused(*pc("tap_text", e["t"])); refused(*pc("tap", f"x={x}", f"y={y}"))
@@ -470,7 +481,10 @@ def _():
     assert "hello-typed" not in lc and " PhonePilot" not in lc
     pc("type_text", "text=log-probe-77")
     main_screen(); e = find("log", PP); it = dump()
-    assert not any("log-probe-77" in i["t"] for i in it if i["p"] == PP), "typed text on the main screen"
+    print("    main screen feed:", [i["t"] for i in it if i["p"] == PP and "probe" in i["t"]])
+    hand("Full log", PP); time.sleep(1); it = dump()
+    log = [i["t"] for i in it if i["p"] == PP and len(i["t"]) > 120]; print("    full log:", [t[-900:] for t in log][:3])
+    assert not any("log-probe-77" in t or "SECRET-QUESTION" in t for t in log), "typed text in the full log"
     print("    main:", [i["t"] for i in it if i["p"] == PP][:40])
 
 
@@ -518,12 +532,12 @@ threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8000), Srv).
 @check("UPD", "the update offered inside 0.27 installs a later version with the same key; settings, token and bridge survive")
 def _():
     adb("uninstall", PP); print(adb("install", "-g", APKS["upd27"])[1][-60:])
-    sh(f"appops set {PP} REQUEST_INSTALL_PACKAGES allow")
+    sh(f"appops set {PP} REQUEST_INSTALL_PACKAGES allow; appops set --uid {PP} REQUEST_INSTALL_PACKAGES allow")
     service_on(); main_screen()
     setup(); tok = secret["v"]
     main_screen(); time.sleep(4)
     show("main with an update")
-    hand("Install", PP, last=True); time.sleep(3)
+    hand("Install", PP, exact=True); time.sleep(3)
     e = find("Update", "packageinstaller", exact=True) or find("Install", "packageinstaller", exact=True)
     if e: sh("input tap %d %d" % center(e))
     for _ in range(20):
@@ -542,7 +556,7 @@ def _():
 def _():
     offer.update(v="0.29", apk="upd29other")
     sh(f"am force-stop {PP}"); service_on(); main_screen(); time.sleep(4)
-    hand("Install", PP, last=True); time.sleep(3)
+    hand("Install", PP, exact=True); time.sleep(3)
     e = find("Update", "packageinstaller", exact=True) or find("Install", "packageinstaller", exact=True)
     if e: sh("input tap %d %d" % center(e)); time.sleep(3)
     main_screen(); it = dump(); m = find("different key", PP, items=it)
