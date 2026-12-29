@@ -133,8 +133,14 @@ jobs:
           echo "$PILOT_KEYSTORE_B64" | base64 -d > "$KS"
           "$BT/apksigner" sign --v4-signing-enabled false --ks "$KS" --ks-pass "pass:$PILOT_KEYSTORE_PASS" --key-pass "pass:$PILOT_KEYSTORE_PASS" \
             --ks-key-alias pilot --out PhonePilot.apk PhonePilot-unsigned.apk
-          "$BT/apksigner" verify --print-certs PhonePilot.apk | head -3
           rm -f "$KS"
+          CERTS=$("$BT/apksigner" verify --print-certs PhonePilot.apk)
+          echo "$CERTS"
+          # Phones only take an update signed with the key they already have, so never publish with another key. This is the
+          # certificate printed in docs/releases/0.27.md (public, not a secret).
+          WANT=7e508a2a8d92122c15a6244929e6b95f3a0261e0d64cb3abd498f38550b76a5e
+          grep -qi "certificate SHA-256 digest: $WANT" <<< "$CERTS" || {
+            echo "::error::PhonePilot.apk is not signed with the release certificate $WANT; not publishing."; exit 1; }
           ls -l PhonePilot.apk
 
       - name: Publish the release
