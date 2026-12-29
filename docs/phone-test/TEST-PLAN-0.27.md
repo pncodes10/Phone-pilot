@@ -154,6 +154,7 @@ images (API 30, 34, 35), app 0.27 built from the release branch, `phonectl` 0.21
 | C7 | PASS | Nothing typed or asked in the full log or in Android's log. The main screen's Activity list does show the start of typed text (now in the privacy policy) |
 | D1, D3 | PASS | Everyday tools and a YAML script; relay as deployed now, also after stop and start |
 | In-app update | PASS, with a limit | 0.27 updates itself to a later version with the same key and refuses one with another key with a clear message. On Android 15 the link stayed off after the update (turn it on again); on 11 it came back; on 14 once each |
+| Released pair | PASS | The published APK with `phone-pilot-mcp` 0.21.0 from PyPI, on Android 11 and 15: install, PIN save, bridge, everyday tools, relay, locked phone refused |
 
 Known faults to fix in 0.28: `--out-dir` is not created; `scroll_to` misses some items; the "Let the agent control" card
 blocks scrolls; `tap_text` can tap twice when the first tap restarts the app; Android 14+ hides the Install button and the
