@@ -195,7 +195,8 @@ class Phone:
                     "opened and its APK installed (base + split APKs together); errors if it holds no APK. Pass "
                     "package= (the app's package name): Phone Pilot taps Install itself only for an app that is "
                     "already installed or whose declared package matches; any other new app is left for the person "
-                    "to tap. sha256= checks the file. Play Protect dialogs are left to the "
+                    "to tap. On Android 14+ the button is usually hidden from Phone Pilot: ask the person to tap it. "
+                    "sha256= checks the file. Play Protect dialogs are left to the "
                     "person. Waits up to wait seconds (default 60, max 80); if still busy, call again with "
                     "check=true.")
         self.tools = tools
