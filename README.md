@@ -38,6 +38,8 @@ Full model, including what is best effort: [docs/security.md](docs/security.md).
 **1. Phone (Android 11+)**
 1. Download the [newest `PhonePilot.apk`](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk)
    and install it (allow "install unknown apps" for your browser or file manager when asked).
+   **Coming from 0.26 or older?** Uninstall Phone Pilot first, because 0.27 has a new signing key and can't install over
+   it. This is needed once ([what to set up again](docs/releases/0.27.md)).
 2. **Android 13+:** sideloaded apps need one extra permission before they can use accessibility. Try to turn the
    service on once, then go to Settings → Apps → Phone Pilot → ⋮ → **Allow restricted settings**.
 3. Open Phone Pilot → **Open Accessibility settings** → Phone Pilot → turn it on.

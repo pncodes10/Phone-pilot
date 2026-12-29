@@ -10,7 +10,8 @@ and a Claude Code plugin with a testing skill.
 
 <img src="listing/img/demo.gif" width="300" alt="An AI agent taps 12 × 7 = 84 in Calculator, asks the person to check it, then a saved script replays the same steps">
 
-- **Download the app:** [PhonePilot.apk (latest release)](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk)
+- **Download the app:** [PhonePilot.apk (latest release)](https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk).
+  Coming from 0.26 or older? Uninstall it first: 0.27 has a new signing key and can't install over it (needed once).
 - **Source, setup and docs:** [github.com/pncodes10/Phone-pilot](https://github.com/pncodes10/Phone-pilot)
 - **Claude Code plugin:** `/plugin install phone-pilot --marketplace pncodes10/Phone-pilot`
 
