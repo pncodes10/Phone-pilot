@@ -200,7 +200,8 @@ def check(cid, title):
 # ---------------------------------------------------------------- set-up
 adb("root"); time.sleep(2); adb("wait-for-device")
 for k in ("svc power stayon true", "settings put system screen_off_timeout 1800000", "settings put secure show_ime_with_hard_keyboard 1",
-          "settings put global verifier_verify_adb_installs 0", "settings put global package_verifier_enable 0"): sh(k)
+          "settings put global verifier_verify_adb_installs 0", "settings put global package_verifier_enable 0",
+          "settings put secure accessibility_non_interactive_ui_timeout_ms 60000", "settings put secure accessibility_interactive_ui_timeout_ms 60000"): sh(k)
 for a in ("driver", "host1", "bubble"): print(a, adb("install", "-r", "-g", APKS[a])[1][-60:])
 sh(f"appops set {BUB} SYSTEM_ALERT_WINDOW allow")
 adb("forward", "tcp:8765", "tcp:8765")
@@ -286,16 +287,21 @@ def _():
     if ONLY: setup()
     host()
     sh(f"am start -n {BUB}/com.example.helper.Bubble --ei note 1; sleep 0.8; am start -n {HOST}/com.example.helper.Host"); time.sleep(0.6)
-    e = find("SECRET-NOTE")
-    if e:
-        x, y = center(e)
-        rc, out = pc("tap", f"x={x}", f"y={y}")
-        if find("SECRET-NOTE"): refused(rc, out)
-        im = shot(); print("    banner brightness", dark(im, e["b"]))
-        if find("SECRET-NOTE"): assert dark(im, e["b"]) < 6, "banner visible"
-    else: print("    no banner shown")
+    def banner():        # its own text, not the icon's description in the status bar
+        return next((i for i in dump() if "SECRET-NOTE" in i.get("t", "") and i["p"] == "com.android.systemui"), None)
+    e = banner()
+    if not e: show("no banner")
+    assert e, "no banner came up"
+    x, y = center(e); print("    banner title at", e["b"])
+    rc, out = pc("tap", f"x={x}", f"y={y}"); print("    tap on the banner:", rc, out[:200].replace("\n", " / "))
+    assert banner(), "the banner went away during the tap"
+    refused(rc, out)
+    im = shot(); b2 = banner(); assert b2, "the banner went away during the screenshot"
+    m = dark(im, b2["b"]); assert m < 6, f"banner visible, brightness {m:.0f}"
     rc, out = pc("get_screen"); assert "SECRET" not in out and "445566" not in out
-    time.sleep(6)
+    print("    read while the banner is up:", rc, out[:160].replace("\n", " / "))
+    sh("cmd statusbar expand-notifications"); time.sleep(1); sh("cmd statusbar collapse"); time.sleep(2)
+    if banner(): sh(f"input swipe {x} {y} {x} 5 150"); time.sleep(1.5)
     im = shot(); m = dark(im, [0, 0, W, 60]); assert m < 6, f"status bar visible, brightness {m:.0f}"
     rc, out = pc("swipe", f"x1={W//2}", "y1=5", f"x2={W//2}", f"y2={H//2}"); refused(rc, out, "shade")
     rc, out = pc("swipe", f"x1={W//2}", f"y1={H-10}", f"x2={W//2}", f"y2={H-400}"); print("    swipe up from the bottom bar:", rc, out[:120])
@@ -488,7 +494,9 @@ def _():
 @check("B12", "uninstall confirmation: refused by text and by position")
 def _():
     setup(install=True)
-    sh("am start -a android.intent.action.DELETE -d package:com.example.newb"); time.sleep(2)
+    for act in ("DELETE", "UNINSTALL_PACKAGE"):
+        print("    ", sh(f"am start -a android.intent.action.{act} -d package:com.example.newb")); time.sleep(3)
+        if find("Cancel", "packageinstaller", exact=True): break
     e = find("OK", "packageinstaller", exact=True) or find("Uninstall", "packageinstaller", exact=True, last=True)
     show("uninstall dialog")
     if not e: show("uninstall dialog")
