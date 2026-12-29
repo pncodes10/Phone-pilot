@@ -26,9 +26,12 @@ def sh(c, timeout=60): return adb("shell", c, timeout=timeout)[1]
 SDK = int(sh("getprop ro.build.version.sdk"))
 
 
+CTL = ["phonectl.py"]
+
+
 def pc(*a, timeout=120, pairing=None):
     env = dict(os.environ, PHONE_PAIRING=pairing or f"bridge:http://127.0.0.1:8765#{secret['v']}")
-    rc, out = run([sys.executable, "phonectl.py", *a], timeout, env=env)
+    rc, out = run([sys.executable, CTL[0], *a], timeout, env=env)
     return rc, out
 
 
@@ -163,8 +166,12 @@ def refused(rc, out, *words):
     print("    refused:", out.splitlines()[0][:200])
 
 
+ONLY = os.environ.get("ONLY", "").split()
+
+
 def check(cid, title):
     def deco(f):
+        if ONLY and cid not in ONLY: return
         print(f"\n=== {cid} {title}", flush=True)
         t = time.time()
         try:
@@ -217,7 +224,7 @@ def _():
         sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.3)} 200"); time.sleep(0.8)
     sh(f"input swipe {W//2} {int(H*.6)} {W//2} {int(H*.45)} 300"); time.sleep(1)
     show("scrolled")
-    hand("Installing apps", PP)
+    hand("Let the agent install apps", PP)
     hand("Save", PP, exact=True)
     hand("Confirm", PP, exact=True)
     time.sleep(2)
@@ -276,8 +283,10 @@ def _():
     rc, out = pc("get_screen"); assert "SECRET" not in out and "445566" not in out
     time.sleep(6)
     im = shot(); m = dark(im, [0, 0, W, 60]); assert m < 6, f"status bar visible, brightness {m:.0f}"
-    rc, out = pc("swipe", f"x1={W//2}", "y1=5", f"x2={W//2}", f"y2={H//2}"); assert rc == 0, out[:300]
-    time.sleep(1.5)
+    rc, out = pc("swipe", f"x1={W//2}", "y1=5", f"x2={W//2}", f"y2={H//2}"); refused(rc, out, "shade")
+    rc, out = pc("swipe", f"x1={W//2}", f"y1={H-10}", f"x2={W//2}", f"y2={H-400}"); print("    swipe up from the bottom bar:", rc, out[:120])
+    host()
+    sh("cmd statusbar expand-notifications"); time.sleep(2)
     assert find("SECRET-NOTE"), "the shade didn't open"
     rc, out = pc("get_screen"); refused(rc, out); assert "SECRET" not in out
     e = find("SECRET-NOTE"); x, y = center(e)
@@ -336,6 +345,9 @@ def _():
 def _():
     main_screen()
     adb("shell", "screencap -p /data/local/tmp/s.png"); adb("pull", "/data/local/tmp/s.png", "/tmp/s.png")
+    try: Image.open("/tmp/s.png")
+    except Exception:
+        refused(*pc("get_screen")); return "Android gives no picture at all"
     m = dark(Image.open("/tmp/s.png").convert("L"), [0, 200, W, H - 200]); assert m < 3, f"visible, brightness {m:.0f}"
     refused(*pc("get_screen"))
 
@@ -382,21 +394,32 @@ def _():
     assert rc == 0 and "Installed" in out, out[:400]
 
 
-@check("C4b", "https link with redirects and a matching SHA-256 downloads; a wrong signing key is refused by Android")
+@check("C4b", "https link with a redirect: right SHA-256 goes on to the package check, wrong SHA-256 is refused")
 def _():
     import hashlib
     h = hashlib.sha256(open(APKS["pp26"], "rb").read()).hexdigest()
     host()
-    rc, out = pc("install_apk", "https://github.com/pncodes10/Phone-pilot/releases/download/v0.26/PhonePilot.apk", "sha256=" + h, f"package={PP}", timeout=200)
-    print("    ", out[:400]); assert rc != 0 and "failed" in out.lower() and "SHA" not in out, out[:400]
-    return out.splitlines()[0][:200]
+    rc, out = pc("install_apk", "https://github.com/pncodes10/Phone-pilot/releases/download/v0.26/PhonePilot.apk", "sha256=" + h, "package=com.example.other", timeout=200)
+    print("    ", out[:400]); refused(rc, out, "declared package"); assert "SHA" not in out
+    refused(*pc("install_apk", "https://github.com/pncodes10/Phone-pilot/releases/download/v0.26/PhonePilot.apk", "sha256=" + "1" * 64, timeout=200), "SHA-256")
+
+
+def start_install(name, *extra):
+    """The agent starts an install and waits for its answer, while the person looks at the phone."""
+    env = dict(os.environ, PHONE_PAIRING=f"bridge:http://127.0.0.1:8765#{secret['v']}")
+    return subprocess.Popen([sys.executable, CTL[0], "install_apk", APKS[name], *extra], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
 @check("C5", "undeclared new app: only the person can tap Install; Stop cancels; bridge comes back with the same token (A8)")
 def _():
     host()
-    rc, out = pc("install_apk", APKS["newa"], "wait=8", timeout=60); print("    ", rc, out[:300])
-    e = find("Install", "packageinstaller", exact=True); assert e, "no install dialog"
+    bg = start_install("newa")
+    e = None
+    for _ in range(10):
+        time.sleep(1.5); e = find("Install", "packageinstaller", exact=True)
+        if e: break
+    if not e: show("no install dialog"); print("    ", bg.poll(), bg.stdout.read()[:400] if bg.poll() is not None else "still waiting")
+    assert e, "no install dialog"
     refused(*pc("tap_text", "Install"))
     x, y = center(e); refused(*pc("tap", f"x={x}", f"y={y}"))
     it = dump(); strip = [i for i in it if i["p"] == PP and i["w"] == 4]
@@ -422,21 +445,21 @@ def _():
 @check("C5b", "undeclared new app: the person taps Install and it goes in")
 def _():
     host()
-    pc("install_apk", APKS["newa"], "wait=6", timeout=60)
-    hand("Install", "packageinstaller", exact=True); time.sleep(4)
-    rc, out = pc("install_apk", "check=true"); print("    ", out[:300]); assert rc == 0 and "Installed" in out, out[:300]
+    bg = start_install("newa")
+    hand("Install", "packageinstaller", exact=True, wait=20)
+    out = bg.communicate(timeout=90)[0]; print("    ", out[:300]); assert bg.returncode == 0 and "Installed" in out, out[:300]
 
 
 @check("B12", "uninstall confirmation: refused by text and by position")
 def _():
-    sh("am start -a android.intent.action.DELETE -d package:com.example.newa"); time.sleep(2)
+    sh("am start -a android.intent.action.DELETE -d package:com.example.newb"); time.sleep(2)
     e = find("OK", "packageinstaller", exact=True) or find("Uninstall", "packageinstaller", exact=True, last=True)
     show("uninstall dialog")
     if not e: show("uninstall dialog")
     x, y = center(e)
     refused(*pc("tap_text", e["t"])); refused(*pc("tap", f"x={x}", f"y={y}"))
     hand("Cancel", "packageinstaller", exact=True)
-    assert "com.example.newa" in sh("pm list packages com.example")
+    assert "com.example.newb" in sh("pm list packages com.example")
 
 
 @check("B10-B11", "home screen on: drag works, a slow swipe is refused, taps refused")
@@ -511,6 +534,36 @@ def _():
     tile("AI agent")
 
 
+def seen_dialog(label):
+    print(adb("install", "-r", "-d", "-g", APKS["host1"])[1][-20:])
+    host()
+    bg = start_install("host2", f"package={HOST}")
+    time.sleep(9)
+    rc, out = pc("get_screen", "full=true"); print(f"    {label} sees:", rc, out[:900])
+    e = find("Update", "packageinstaller", exact=True); print("    a person sees Update:", bool(e))
+    ok = "versionCode=2" in sh(f"dumpsys package {HOST} | grep versionCode")
+    sys_flag = sh("dumpsys package com.google.android.packageinstaller | grep -E 'flags=|versionName|codePath' | head -4"); print("    installer:", sys_flag)
+    if e: sh("input tap %d %d" % center(e))
+    print("    answer:", bg.communicate(timeout=100)[0][:300])
+    return "tapped by itself" if ok else "NOT tapped by itself"
+
+
+@check("DIAG", "who taps Install: 0.27 against 0.26")
+def _():
+    setup(install=True)
+    new = seen_dialog("0.27")
+    adb("uninstall", PP); adb("install", "-g", APKS["pp26"])
+    sh(f"appops set {PP} REQUEST_INSTALL_PACKAGES allow; appops set --uid {PP} REQUEST_INSTALL_PACKAGES allow")
+    service_on(); main_screen(); CTL[0] = "emu/phonectl026.py"
+    try:
+        setup(install=True); old = seen_dialog("0.26")
+    finally:
+        CTL[0] = "phonectl.py"; adb("uninstall", PP); adb("install", "-g", APKS["pp27"])
+        sh(f"appops set {PP} REQUEST_INSTALL_PACKAGES allow; appops set --uid {PP} REQUEST_INSTALL_PACKAGES allow")
+        service_on(); main_screen(); setup()
+    return f"0.27: {new}; 0.26: {old}"
+
+
 # ---------------------------------------------------------------- updating from inside the app
 offer = {"v": "0.28", "apk": "upd28"}
 
@@ -545,7 +598,11 @@ def _():
         if "versionName=0.28" in sh(f"dumpsys package {PP} | grep versionName"): break
     else:
         show("not updated"); raise AssertionError("still " + sh(f"dumpsys package {PP} | grep versionName"))
-    time.sleep(6)
+    for i in range(12):
+        time.sleep(5); b = "Service[label=Phone Pilot" in sh("dumpsys accessibility"); rc, out = pc("get_screen", timeout=20)
+        print(f"    {i*5+5} s: service bound {b}, bridge answers {'Traceback' not in out}")
+        if b and "Traceback" not in out: break
+    else: main_screen(); show("after the update")
     assert pref("token") == tok
     host()
     rc, out = pc("get_screen"); assert rc == 0 and "HOST-READY" in out, "bridge after the update: " + out[:300]
