@@ -13,10 +13,14 @@ pilot() {  # name, version, code, own-update-server?, key
   (cd /tmp/pp && ./gradlew --no-daemon -q assembleRelease)
   "$BT/apksigner" sign --ks "/tmp/$5.ks" --ks-pass pass:android --out "$ROOT/out/$1.apk" /tmp/pp/app/build/outputs/apk/release/app-release-unsigned.apk
 }
+if [ "${LIVE:-}" = 1 ]; then  # the released app, as users download it
+  curl -sSfL -o out/pp27.apk https://github.com/pncodes10/Phone-pilot/releases/latest/download/PhonePilot.apk; sha256sum out/pp27.apk
+else
 pilot pp27 0.27 31 0 k1
 pilot upd27 0.27 31 1 k1
 pilot upd28 0.28 32 1 k1
 pilot upd29other 0.29 33 1 k2
+fi
 android-app/gradlew --no-daemon -q -p emu assembleDebug
 for f in host1 host2 bubble driver newa newb; do cp emu/helper/build/outputs/apk/$f/debug/*.apk out/$f.apk; done
 curl -sSfL -o out/pp26.apk https://github.com/pncodes10/Phone-pilot/releases/download/v0.26/PhonePilot.apk

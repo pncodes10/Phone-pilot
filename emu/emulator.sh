@@ -13,4 +13,9 @@ emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-
 sleep 15; kill -0 $! || { cat /tmp/emu.log; exit 1; }
 timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 /tmp/emu.log; exit 1; }
 python3 -m pip install -q pillow
+if [ "${LIVE:-}" = 1 ]; then  # the computer tool from PyPI, not the repo's copy
+  rm -f phonectl.py phone_app_mcp.py android_mcp.py
+  python3 -m pip install -q --no-cache-dir phone-pilot-mcp; python3 -m pip show phone-pilot-mcp | head -2
+  D=$(python3 -c "import phonectl,os;print(os.path.dirname(phonectl.__file__))"); echo "phonectl from $D"; ln -s "$D/phonectl.py" phonectl.py
+fi
 python3 emu/run.py
