@@ -129,3 +129,32 @@ Found while testing:
 - `scroll_to` twice said "not found, reached the end of the list" for items that were on the list (Storage Planner
   Settings: "Train on this phone", "Export my plan decisions (CSV)").
 - The "Let the agent control <app>?" card sits over the app under test and blocks scrolls until the owner answers it.
+
+## Results (29 Dec 2026, Android emulators, no phone used)
+
+Run by GitHub Actions on branch `claude/emulator-checks-0.27` (`emu/run.py`, not for main): Android 11, 14 and 15
+images (API 30, 34, 35), app 0.27 built from the release branch, `phonectl` 0.21.0. "Person" taps were made with adb.
+
+| # | Result | Notes |
+|---|--------|-------|
+| A1, A2, A3 | PASS | Install, accessibility service, Permissions saved with the screen-lock PIN. 0.27 is refused over 0.26 until 0.26 is uninstalled |
+| A5, A7, A8 | PASS | Bridge read; wrong token refused; Stop on the strip, start again, same pairing works |
+| A9 | PASS | Locked: actions refused; works again after unlock. Also over the relay |
+| B1, B2 | PASS | App that is off and its floating window: unread, black, taps refused; the app behind still works |
+| B3 | PASS | While a notification banner is up every read, screenshot and tap is refused (as in 0.26); status bar black; a swipe that would open the shade is refused |
+| B4, B5 | PASS | Keyboard and password field black; keyboard's top strip and typing a password refused; `type_text` works |
+| B6, B7, B8, B9 | PASS | Share sheet, Recents, Phone Pilot's own screen, home screen while off |
+| B10, B11 | PASS | Drag works; a slow swipe is refused with the drag hint; taps refused |
+| B12 | PASS | With Android's uninstall question in front, a tap on OK by text and by position are both refused |
+| B13 | PASS | `dismiss` taps "Not now"; "Allow" is refused |
+| C1, C2, C3 | PASS | Installing apps off, http link, wrong SHA-256, wrong package name: refused; the real name is not given away |
+| C4 | PASS, with a limit | Android 11: Phone Pilot taps Install itself. Android 14 and 15: Android hides that button from Phone Pilot, so the person taps it. 0.26 behaves the same |
+| C5 | PASS (part) | While a new app waits for approval the agent can't tap Install; Forget this computer cancels the install and cuts the agent off. On Android 14 and 15 the link stayed off afterwards (the app says Not connected), so that the app wasn't installed was read only on Android 11 |
+| C6 | PASS | The question shows only on the card; Done in the notification or on the card answers it |
+| C7 | PASS | Nothing typed or asked in the full log or in Android's log. The main screen's Activity list does show the start of typed text (now in the privacy policy) |
+| D1, D3 | PASS | Everyday tools and a YAML script; relay as deployed now, also after stop and start |
+| In-app update | PASS, with a limit | 0.27 updates itself to a later version with the same key and refuses one with another key with a clear message. On Android 15 the link stayed off after the update (turn it on again); on 11 it came back; on 14 once each |
+
+Known faults to fix in 0.28: `--out-dir` is not created; `scroll_to` misses some items; the "Let the agent control" card
+blocks scrolls; `tap_text` can tap twice when the first tap restarts the app; Android 14+ hides the Install button and the
+install then waits 3 minutes; the link can stay off after an in-app update or Forget this computer.
