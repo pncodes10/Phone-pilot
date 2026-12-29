@@ -68,7 +68,8 @@ On the phone (app-private storage, removed when you uninstall):
 - scripts you or your agent save;
 - app builds you send to the phone (deleted after a successful install, otherwise within a day) and the latest
   downloaded Phone Pilot update (older ones are deleted);
-- an activity log of the last 400 lines, kept in memory only and cleared when the app stops. It records what ran (tool names and the names of their inputs, never typed text or other values; task, reply, result and question text appears only as a length) and is copied to Android's system log (logcat) only in a debuggable build, never in the release app.
+- an activity log of the last 400 lines, kept in memory only and cleared when the app stops. It records what ran (tool names and the names of their inputs, never typed text or other values; task, reply, result and question text appears only as a length) and is copied to Android's system log (logcat) only in a debuggable build, never in the release app;
+- the last 50 actions, in memory only, for the status strip and the Activity list on the main screen. These say what was done in plain words, including the first 24 characters of text the agent typed, tapped or waited for.
 
 On your computer, `phonectl` and the MCP server save screenshots and test-script results where you ask them to (by
 default the system temp folder). Nothing is sent to the maintainer.
