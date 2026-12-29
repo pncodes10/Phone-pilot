@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:label="Emu ${applicationId}" android:theme="@android:style/Theme.DeviceDefault.Light">
+        <activity android:name=".Host" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".Bubble" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+    <instrumentation android:name="com.example.helper.Driver" android:targetPackage="${applicationId}" />
+</manifest>
